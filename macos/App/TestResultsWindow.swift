@@ -160,6 +160,9 @@ final class TestResultsWindowController: NSWindowController, NSWindowDelegate, N
         } ?? "—"
         var text = L("results.header", when, run.rows.count, run.hosts)
         if !run.tls13 { text += " " + L("results.header.notls13") }
+        if !run.youTubeWS.isEmpty, run.youTubeWS != "disabled" {
+            text += " " + L("results.header.ytws", run.youTubeWS)
+        }
         if run.cancelled { text += " " + L("results.header.cancelled") }
         return text
     }

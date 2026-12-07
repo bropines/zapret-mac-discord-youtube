@@ -296,9 +296,19 @@ fi
 TLS13=1
 
 RUN_STARTED=$(/bin/date '+%Y-%m-%dT%H:%M:%S%z')
+# Режим YouTube WS влияет на то, можно ли верить строке redirector.googlevideo.com:
+# профиль wssize меняет сегментацию ответа, и проверка редиректора начинает врать в обе
+# стороны. Об этом же предупреждает сборка Windows: загрузку видео проверяют глазами.
+YTWS_MODE=$(zm_read_user_state "$DATA_ROOT" "$TEST_UID" youtube-ws)
+zm_ytws_mode_ok "$YTWS_MODE" || YTWS_MODE=$ZM_YTWS_DEFAULT
 {
     /bin/date '+%Y-%m-%d %H:%M:%S %z'
     if [ "$TLS13" -eq 1 ]; then printf 'TLS1.3: yes\n'; else printf 'TLS1.3: no\n'; fi
+    printf 'YouTube WS: %s\n' "$YTWS_MODE"
+    if [ "$YTWS_MODE" != disabled ]; then
+        printf 'Внимание: при включённом YouTube WS строке redirector.googlevideo.com верить нельзя,\n'
+        printf 'проверяйте загрузку видео вручную.\n'
+    fi
     printf '\nIP:\n'
 } >>"$REPORT"
 
@@ -430,8 +440,8 @@ fi
 # стратегию. Приложение сортирует их по числу успешных проверок.
 TESTED=$(/usr/bin/wc -l <"$RESULTS_ROWS" | /usr/bin/tr -d ' ')
 {
-    printf '#run\t%s\t%s\t%s\t%s\t%s\n' \
-        "$RUN_STARTED" "$AVAILABLE_COUNT" "$MAX_TOTAL" "$TLS13" "$RUN_CANCELLED"
+    printf '#run\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$RUN_STARTED" "$AVAILABLE_COUNT" "$MAX_TOTAL" "$TLS13" "$RUN_CANCELLED" "$YTWS_MODE"
     /bin/cat "$RESULTS_ROWS"
 } >>"$RESULTS"
 

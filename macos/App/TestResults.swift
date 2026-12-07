@@ -40,6 +40,10 @@ enum TestResults {
         let maxScore: Int
         let tls13: Bool
         let cancelled: Bool
+        /// The YouTube WS mode the run was made with. With wssize on, the response is segmented
+        /// differently and the redirector.googlevideo.com check stops meaning anything — the
+        /// Windows build warns about the same thing, so the window says it too.
+        let youTubeWS: String
         /// Best first: most successful checks, then the better TLS result, then the name.
         let rows: [TestResultRow]
     }
@@ -62,6 +66,7 @@ enum TestResults {
         var date: Date?
         var hosts = 0, maxScore = 0
         var tls13 = false, cancelled = false
+        var youTubeWS = ""
         var rows: [TestResultRow] = []
         var sawHeader = false
         for line in text.components(separatedBy: "\n") {
@@ -76,6 +81,7 @@ enum TestResults {
                 maxScore = Int(fields[3]) ?? 0
                 tls13 = fields[4] == "1"
                 cancelled = fields[5] == "1"
+                youTubeWS = fields.count > 6 ? fields[6] : ""
                 continue
             }
             guard fields.count >= 9, !fields[0].isEmpty, !fields[0].hasPrefix("#") else { continue }
@@ -99,7 +105,8 @@ enum TestResults {
             if a != b { return a > b }
             return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
-        return Run(date: date, hosts: hosts, maxScore: maxScore, tls13: tls13, cancelled: cancelled, rows: rows)
+        return Run(date: date, hosts: hosts, maxScore: maxScore, tls13: tls13, cancelled: cancelled,
+                   youTubeWS: youTubeWS, rows: rows)
     }
 
     /// Most recent run first.
