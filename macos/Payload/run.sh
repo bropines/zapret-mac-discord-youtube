@@ -1,47 +1,81 @@
 #!/bin/sh
+# Основной процесс LaunchDaemon: run.sh DATA_ROOT
+# Запускает движок utunws, настраивает pf и следит за сменой маршрута по умолчанию.
+
+# --- zm-bootstrap: идентичный блок во всех входных скриптах (проверка до подключения lib.sh) ---
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+SELF_DIR=$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" 2>/dev/null && pwd -P) || {
+    echo 'ZapretMac: не удалось определить каталог скрипта' >&2
+    exit 1
+}
+for ZM_P in "$SELF_DIR" "$SELF_DIR/${0##*/}" "$SELF_DIR/lib.sh"; do
+    ZM_S=$(/usr/bin/stat -f '%u %Lp' -- "$ZM_P" 2>/dev/null) || ZM_S=bad
+    case "$ZM_S" in
+        '0 '*[2367]?|'0 '*[2367]) ZM_S=bad ;;
+        '0 '*) ;;
+        *) ZM_S=bad ;;
+    esac
+    if [ "$ZM_S" = bad ]; then
+        echo "ZapretMac: небезопасный владелец или права, выполнение прервано: $ZM_P" >&2
+        exit 1
+    fi
+done
+unset ZM_P ZM_S
+. "$SELF_DIR/lib.sh"
+# --- end zm-bootstrap ---
+
 set -eu
 
-DATA_ROOT=$1
-BASE='/Library/Application Support/ZapretMac'
-ANCHOR=com.apple/zapret-macos
-TOKEN_FILE=/var/run/zapret-macos.pf-token
-KEEPINIT_FILE=/var/db/zapret-macos.keepinit
+# Переопределения из окружения нужны только тестам lib.sh; рабочий запуск их не принимает.
+unset ZM_ENGINE ZM_TMPDIR
+
+BASE=$ZM_BASE
+ANCHOR=$ZM_ANCHOR
+KEEPINIT_FILE=$ZM_KEEPINIT_FILE
 ENGINE_PID=
 WATCHDOG_PID=
 
-case "$DATA_ROOT" in
-    /Users/*/'Library/Application Support/ZapretMac') ;;
-    *) exit 1 ;;
-esac
+if [ "$#" -ne 1 ]; then
+    zm_err 'Использование: run.sh DATA_ROOT'
+    exit 1
+fi
+DATA_ROOT=$1
+
+# run.sh работает только из установленной root-копии: движок и стратегии берутся оттуда.
+if [ "$SELF_DIR" != "$BASE" ]; then
+    zm_err 'run.sh должен запускаться из установленной копии ZapretMac'
+    exit 1
+fi
+
+# UID берётся из владельца DATA_ROOT и проходит полную проверку.
+if ! zm_data_root_string_ok "$DATA_ROOT"; then
+    zm_err 'Недопустимый путь к данным пользователя'
+    exit 1
+fi
+if ! USER_UID=$(zm_stat_owner "$DATA_ROOT" 2>/dev/null); then
+    zm_err 'Каталог данных пользователя недоступен'
+    exit 1
+fi
+zm_validate_data_root "$DATA_ROOT" "$USER_UID" || exit 1
 
 if [ -s "$KEEPINIT_FILE" ]; then
     /usr/sbin/sysctl -w net.inet.tcp.keepinit=7000 >/dev/null
 fi
 
-clear_intercept() {
-    /sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1 || true
-}
-
-release_pf_token() {
-    if [ -s "$TOKEN_FILE" ]; then
-        TOKEN=$(/bin/cat "$TOKEN_FILE" 2>/dev/null || true)
-        if [ -n "$TOKEN" ]; then /sbin/pfctl -X "$TOKEN" >/dev/null 2>&1 || true; fi
-        /bin/rm -f "$TOKEN_FILE"
-    fi
-}
-
 cleanup() {
     trap - EXIT INT TERM HUP
-    clear_intercept
+    zm_clear_intercept
     if [ -n "$WATCHDOG_PID" ]; then kill "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
     if [ -n "$ENGINE_PID" ]; then kill "$ENGINE_PID" >/dev/null 2>&1 || true; fi
     if [ -n "$WATCHDOG_PID" ]; then wait "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
     if [ -n "$ENGINE_PID" ]; then wait "$ENGINE_PID" >/dev/null 2>&1 || true; fi
-    release_pf_token
+    /bin/rm -f /var/run/zapret-macos.ytws-options /var/run/zapret-macos.ytws-profile
+    zm_release_pf_token
 }
 
 trap cleanup EXIT INT TERM HUP
-clear_intercept
+zm_clear_intercept
 /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
 
 PHYSICAL_IFACE=$(/sbin/route -n get default | /usr/bin/awk '/interface:/{print $2; exit}')
@@ -63,35 +97,82 @@ if /sbin/route -n get -inet6 default >/var/run/zapret-macos.route6 2>/dev/null; 
 fi
 /bin/rm -f /var/run/zapret-macos.route6
 
-STRATEGY=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/selected-strategy" 2>/dev/null || true)
-if ! printf '%s\n' "$STRATEGY" | /usr/bin/grep -Eq '^general(-[a-z0-9]+)*$' || [ ! -f "$BASE/strategies/$STRATEGY.conf.in" ]; then
-    STRATEGY=general-simple-fake
+# Состояние выбирается пользователем: читаем его от имени пользователя, не как root.
+STRATEGY=$(zm_read_user_state "$DATA_ROOT" "$USER_UID" selected-strategy)
+USER_STRATEGY=0
+if zm_user_strategy_id_ok "$STRATEGY"; then
+    # Пользовательская стратегия: файл читается от имени пользователя и целиком проходит
+    # через allowlist (strategy-options.tsv); в движок попадает только очищенный шаблон.
+    STRATEGY_TEMPLATE=/var/run/zapret-macos.strategy
+    if zm_validate_strategy_file "$DATA_ROOT" "$USER_UID" "$STRATEGY" >"$STRATEGY_TEMPLATE"; then
+        USER_STRATEGY=1
+    else
+        zm_err "Пользовательская стратегия $STRATEGY отклонена, используется general-simple-fake"
+        STRATEGY=general-simple-fake
+        STRATEGY_TEMPLATE="$BASE/strategies/$STRATEGY.conf.in"
+    fi
+else
+    if ! printf '%s\n' "$STRATEGY" | /usr/bin/grep -Eq '^general(-[a-z0-9]+)*$' || [ ! -f "$BASE/strategies/$STRATEGY.conf.in" ]; then
+        STRATEGY=general-simple-fake
+    fi
+    STRATEGY_TEMPLATE="$BASE/strategies/$STRATEGY.conf.in"
 fi
 
-if [ -L "$DATA_ROOT" ] || [ -L "$DATA_ROOT/lists" ] || [ ! -d "$DATA_ROOT/lists" ]; then exit 1; fi
+# Списки копируются в root-каталог с проверкой и фильтрацией (см. lib.sh).
 RUNTIME_LISTS="$BASE/lists"
-/bin/mkdir -p "$RUNTIME_LISTS"
-for NAME in list-general.txt list-general-user.txt list-google.txt list-exclude.txt list-exclude-user.txt ipset-all.txt ipset-exclude.txt ipset-exclude-user.txt; do
-    SOURCE_LIST="$DATA_ROOT/lists/$NAME"
-    if [ -L "$SOURCE_LIST" ] || [ ! -f "$SOURCE_LIST" ]; then exit 1; fi
-    /usr/bin/install -m 0644 "$SOURCE_LIST" "$RUNTIME_LISTS/$NAME"
-done
-/usr/sbin/chown -R root:wheel "$RUNTIME_LISTS"
-/bin/chmod 755 "$RUNTIME_LISTS"
+zm_install_user_lists "$DATA_ROOT" "$USER_UID" "$RUNTIME_LISTS" || exit 1
+# Движок после сброса прав читает списки отсюда: каталог обязан быть доступен всем на обход
+# (чинит и установку, у которой права оказались 0700).
+/bin/chmod 755 "$BASE"
 
-IPSET_MODE=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/ipset-mode" 2>/dev/null || true)
+IPSET_MODE=$(zm_read_user_state "$DATA_ROOT" "$USER_UID" ipset-mode)
 case "$IPSET_MODE" in
     loaded) IPSET="$RUNTIME_LISTS/ipset-all.txt" ;;
     any) IPSET="$BASE/ipset-any.txt" ;;
     *) IPSET="$BASE/ipset-none.txt" ;;
 esac
 
-/usr/bin/sed -e "s|@BASE@|$BASE|g" -e "s|@LISTS@|$RUNTIME_LISTS|g" -e "s|@IPSET@|$IPSET|g" "$BASE/strategies/$STRATEGY.conf.in" > /var/run/zapret-macos.conf
+# YouTube WS: отдельный профиль wssize для googlevideo (см. zm_ytws_* в lib.sh).
+YTWS_MODE=$(zm_read_user_state "$DATA_ROOT" "$USER_UID" youtube-ws)
+if ! zm_ytws_mode_ok "$YTWS_MODE"; then YTWS_MODE=$ZM_YTWS_DEFAULT; fi
+
+# Режим proxy-root: 1 — перенаправлять и трафик root; всё остальное — как раньше (user { >root }).
+PROXY_ROOT=$(zm_read_user_state "$DATA_ROOT" "$USER_UID" proxy-root)
+case "$PROXY_ROOT" in
+    1) zm_err 'Режим: обрабатывается и трафик процессов root' ;;
+    *) PROXY_ROOT=0 ;;
+esac
+
+# Движок zapret2 читает стратегию из файла конфигурации: подставляем пути и
+# вставки YouTube WS. Вставки идут отдельными файлами, потому что sed в BSD не умеет
+# многострочную замену; пустой режим просто удаляет строку-метку.
+YTWS_OPTIONS_FILE=/var/run/zapret-macos.ytws-options
+YTWS_PROFILE_FILE=/var/run/zapret-macos.ytws-profile
+zm_ytws_options "$YTWS_MODE" >"$YTWS_OPTIONS_FILE"
+zm_ytws_profile "$YTWS_MODE" >"$YTWS_PROFILE_FILE"
+
+render_conf() {
+    /usr/bin/sed \
+        -e "/^@YTWS_OPTIONS@\$/r $YTWS_OPTIONS_FILE" -e "/^@YTWS_OPTIONS@\$/d" \
+        -e "/^@YTWS_PROFILE@\$/r $YTWS_PROFILE_FILE" -e "/^@YTWS_PROFILE@\$/d" \
+        "$1" | /usr/bin/sed \
+        -e "s|@BASE@|$BASE|g" -e "s|@LISTS@|$RUNTIME_LISTS|g" \
+        -e "s|@LUA@|$ZM_LUA_DIR|g" -e "s|@IPSET@|$IPSET|g" > /var/run/zapret-macos.conf
+}
+render_conf "$STRATEGY_TEMPLATE"
+if [ "$USER_STRATEGY" -eq 1 ] && ! zm_engine_dry_run /var/run/zapret-macos.conf; then
+    # Движок отверг параметры, которые прошли фильтр: не уходим в цикл перезапусков.
+    zm_err "Движок отклонил пользовательскую стратегию $STRATEGY, используется general-simple-fake"
+    STRATEGY=general-simple-fake
+    render_conf "$BASE/strategies/$STRATEGY.conf.in"
+fi
 
 export ZAPRET_IFACE="$PHYSICAL_IFACE"
 export ZAPRET_GATEWAY_MAC="$GATEWAY_MAC"
 export ZAPRET_GATEWAY6_MAC="$GATEWAY6_MAC"
 export ZAPRET_UTUN_UNIT=51
+# lua/blobs.lua берёт файлы фейков из $EXEDIR, который движок сам выставляет в каталог
+# своего бинарника ($BASE/bin) — там же лежат и .bin, так что настраивать нечего.
 "$BASE/bin/utunws" @/var/run/zapret-macos.conf >>"$BASE/engine.log" 2>&1 &
 ENGINE_PID=$!
 
@@ -107,13 +188,17 @@ WATCHDOG_PID=$!
 
 if /sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -q '^Status: Disabled'; then
     TOKEN=$(/sbin/pfctl -E 2>&1 | /usr/bin/awk '/Token :/ { print $3 }')
-    if [ -n "$TOKEN" ]; then /bin/echo "$TOKEN" >"$TOKEN_FILE"; fi
+    if [ -n "$TOKEN" ]; then /bin/echo "$TOKEN" >"$ZM_TOKEN_FILE"; fi
 fi
 
-printf '%s\n' \
-  'pass out quick route-to (utun50 10.77.0.2) inet proto tcp from any to any port {80,443,2053,2083,2087,2096,8443} user { >root } no state' \
-  'pass out quick route-to (utun50 10.77.0.2) inet proto udp from any to any port {443,19294:19344,50000:50100} user { >root } no state' \
-  | /sbin/pfctl -a "$ANCHOR" -f -
+# Режим состояния pf для TCP: см. комментарий к zm_render_pf_rules в lib.sh.
+PF_TCP_STATE=$(zm_read_user_state "$DATA_ROOT" "$USER_UID" pf-tcp-state)
+case "$PF_TCP_STATE" in
+    no) zm_err 'pf: TCP без состояния (заданo настройкой pf-tcp-state)' ;;
+    *) PF_TCP_STATE=keep ;;
+esac
+
+zm_render_pf_rules "$PROXY_ROOT" "$PF_TCP_STATE" | /sbin/pfctl -a "$ANCHOR" -f -
 
 while kill -0 "$ENGINE_PID" 2>/dev/null; do
     sleep 2

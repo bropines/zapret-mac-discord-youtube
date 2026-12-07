@@ -1,0 +1,122 @@
+[
+  {
+    "id": "telegram",
+    "name": "Telegram",
+    "bundleIds": ["ru.keepcoder.Telegram", "org.telegram.desktop", "one.ayugram.AyuGramDesktop"],
+    "domains": ["telegram.org", "t.me", "telegram.me", "telegram.dog", "telegra.ph", "telesco.pe", "tdesktop.com", "cdn-telegram.org"],
+    "note": {
+      "ru": "Сайт, веб-версия и ссылки. Приложение подключается по IP-адресам, домены его не затрагивают.",
+      "en": "Website, web client and links. The app itself connects by IP address, so domains do not affect it."
+    }
+  },
+  {
+    "id": "spotify",
+    "name": "Spotify",
+    "bundleIds": ["com.spotify.client"],
+    "domains": ["spotify.com", "scdn.co", "spotifycdn.com", "spotifycdn.net"],
+    "note": {
+      "ru": "Приложение, веб-плеер и обложки.",
+      "en": "App, web player and cover art."
+    }
+  },
+  {
+    "id": "twitch",
+    "name": "Twitch",
+    "bundleIds": [],
+    "domains": ["twitch.tv", "ttvnw.net", "jtvnw.net", "twitchcdn.net", "twitchsvc.net"],
+    "note": {
+      "ru": "Сайт, стримы и чат.",
+      "en": "Website, streams and chat."
+    }
+  },
+  {
+    "id": "instagram",
+    "name": "Instagram",
+    "bundleIds": [],
+    "domains": ["instagram.com", "cdninstagram.com", "instagr.am"],
+    "note": {
+      "ru": "Сайт и медиа Instagram.",
+      "en": "Instagram website and media."
+    }
+  },
+  {
+    "id": "facebook",
+    "name": "Facebook / Messenger",
+    "bundleIds": [],
+    "domains": ["facebook.com", "fb.com", "fbcdn.net", "fbsbx.com", "facebook.net", "messenger.com"],
+    "note": {
+      "ru": "Сайт Facebook, Messenger и общие серверы Meta.",
+      "en": "Facebook, Messenger and shared Meta servers."
+    }
+  },
+  {
+    "id": "whatsapp",
+    "name": "WhatsApp",
+    "bundleIds": ["net.whatsapp.WhatsApp"],
+    "domains": ["whatsapp.com", "whatsapp.net", "wa.me"],
+    "note": {
+      "ru": "Веб-версия и ссылки WhatsApp.",
+      "en": "WhatsApp web client and links."
+    }
+  },
+  {
+    "id": "x",
+    "name": "X (Twitter)",
+    "bundleIds": ["com.twitter.twitter-mac"],
+    "domains": ["x.com", "twitter.com", "twimg.com", "t.co"],
+    "note": {
+      "ru": "Сайт, лента и изображения.",
+      "en": "Website, timeline and images."
+    }
+  },
+  {
+    "id": "soundcloud",
+    "name": "SoundCloud",
+    "bundleIds": [],
+    "domains": ["soundcloud.com", "sndcdn.com"],
+    "note": {
+      "ru": "Сайт и аудио SoundCloud.",
+      "en": "SoundCloud website and audio."
+    }
+  },
+  {
+    "id": "reddit",
+    "name": "Reddit",
+    "bundleIds": [],
+    "domains": ["reddit.com", "redd.it", "redditstatic.com", "redditmedia.com"],
+    "note": {
+      "ru": "Сайт и медиа Reddit.",
+      "en": "Reddit website and media."
+    }
+  },
+  {
+    "id": "linkedin",
+    "name": "LinkedIn",
+    "bundleIds": [],
+    "domains": ["linkedin.com", "licdn.com"],
+    "note": {
+      "ru": "Сайт и ресурсы LinkedIn.",
+      "en": "LinkedIn website and assets."
+    }
+  },
+  {
+    "id": "signal",
+    "name": "Signal",
+    "bundleIds": ["org.whispersystems.signal-desktop"],
+    "domains": ["signal.org", "whispersystems.org"],
+    "note": {
+      "ru": "Сайт и служебные серверы Signal.",
+      "en": "Signal website and service servers."
+    }
+  },
+  {
+    "id": "roblox",
+    "name": "Roblox",
+    "bundleIds": ["com.roblox.RobloxPlayer"],
+    "domains": ["roblox.com", "rbxcdn.com"],
+    "note": {
+      "ru": "Сайт и ресурсы Roblox.",
+      "en": "Roblox website and assets."
+    }
+  }
+]

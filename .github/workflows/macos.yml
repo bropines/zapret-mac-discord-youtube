@@ -1,9 +1,38 @@
 name: Build macOS Universal
 
 on:
+  push:
+    branches: [master]
+  pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Быстрая проверка: синтаксис всех шелл-скриптов и согласованность таблиц.
+  # Идёт на ubuntu и не требует сборки, поэтому ломается раньше и дешевле.
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: |
+          for f in macos/Payload/*.sh macos/*.sh macos/tools/*.sh; do
+            sh -n "$f" || { echo "syntax error: $f"; exit 1; }
+          done
+      - name: strategies.tsv matches the strategy files
+        run: |
+          cut -f1 macos/Payload/strategies.tsv | sort > /tmp/ids
+          ls macos/Payload/strategies | sed 's/\.conf\.in$//' | sort > /tmp/files
+          diff /tmp/ids /tmp/files
+      - name: Localizations have the same keys
+        run: |
+          grep -o '^"[^"]*"' macos/Resources/ru.lproj/Localizable.strings | sort > /tmp/ru
+          grep -o '^"[^"]*"' macos/Resources/en.lproj/Localizable.strings | sort > /tmp/en
+          diff /tmp/ru /tmp/en
+
   build:
     runs-on: macos-14
     steps:
@@ -14,6 +43,11 @@ jobs:
         run: |
           lipo -archs build/macos/ZapretMac.app/Contents/MacOS/ZapretMac
           lipo -archs build/macos/ZapretMac.app/Contents/Resources/Payload/bin/utunws
+      # Прогоняет каждую стратегию через собранный движок (--intercept=0:
+      # разбор параметров, загрузка списков и выполнение Lua без перехвата
+      # трафика) и через фильтр пользовательских стратегий. Root не нужен.
+      - name: Check strategies
+        run: bash ./macos/tools/check-strategies.sh
       - uses: actions/upload-artifact@v4
         with:
           name: ZapretMac-macOS-universal

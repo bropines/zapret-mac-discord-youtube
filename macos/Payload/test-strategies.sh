@@ -1,60 +1,101 @@
 #!/bin/sh
+# Тест стратегий: test-strategies.sh DATA_ROOT USER_UID USER_GID
+# Каталог полезной нагрузки — каталог самого скрипта (root-stage-копия).
+# Прогресс и отчёт пишутся в root-каталог состояния; флаг отмены пользователь создаёт
+# в DATA_ROOT (root только проверяет его существование и удаляет от имени пользователя).
+
+# --- zm-bootstrap: идентичный блок во всех входных скриптах (проверка до подключения lib.sh) ---
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+SELF_DIR=$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" 2>/dev/null && pwd -P) || {
+    echo 'ZapretMac: не удалось определить каталог скрипта' >&2
+    exit 1
+}
+for ZM_P in "$SELF_DIR" "$SELF_DIR/${0##*/}" "$SELF_DIR/lib.sh"; do
+    ZM_S=$(/usr/bin/stat -f '%u %Lp' -- "$ZM_P" 2>/dev/null) || ZM_S=bad
+    case "$ZM_S" in
+        '0 '*[2367]?|'0 '*[2367]) ZM_S=bad ;;
+        '0 '*) ;;
+        *) ZM_S=bad ;;
+    esac
+    if [ "$ZM_S" = bad ]; then
+        echo "ZapretMac: небезопасный владелец или права, выполнение прервано: $ZM_P" >&2
+        exit 1
+    fi
+done
+unset ZM_P ZM_S
+. "$SELF_DIR/lib.sh"
+# --- end zm-bootstrap ---
+
 set -u
 
-SOURCE=$1
-DATA_ROOT=$2
-TEST_UID=$3
-TEST_GID=$4
-BASE='/Library/Application Support/ZapretMac'
-REPORT="$DATA_ROOT/strategy-test.txt"
-PROGRESS="$DATA_ROOT/strategy-test-progress"
+if [ "$#" -ne 3 ]; then
+    zm_err 'Использование: test-strategies.sh DATA_ROOT USER_UID USER_GID'
+    exit 1
+fi
+DATA_ROOT=$1
+TEST_UID=$2
+TEST_GID=$3
+BASE=$ZM_BASE
+case "$TEST_GID" in
+    ''|*[!0-9]*) exit 1 ;;
+esac
+zm_validate_data_root "$DATA_ROOT" "$TEST_UID" || exit 1
+
+REPORT="$ZM_STATE/strategy-test.txt"
+# Машиночитаемые результаты: их читает приложение, чтобы показать стратегии
+# по убыванию числа успешных проверок и дать выбрать одну из них.
+RESULTS="$ZM_STATE/strategy-test.tsv"
+# По одной строке на запуск: когда тест был и чем закончился.
+HISTORY="$ZM_STATE/strategy-test-history.tsv"
+ZM_HISTORY_MAX=50
+PROGRESS="$ZM_STATE/strategy-test-progress"
 CANCEL="$DATA_ROOT/strategy-test-cancel"
-TMP=$(/usr/bin/mktemp -d /tmp/zapret-strategy-test.XXXXXX)
-ORIGINAL_STRATEGY=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/selected-strategy" 2>/dev/null || true)
-ORIGINAL_IPSET=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/ipset-mode" 2>/dev/null || true)
+zm_ensure_state_dir || exit 1
+TMP=$(/usr/bin/mktemp -d /tmp/zapret-strategy-test.XXXXXX) || exit 1
+ORIGINAL_STRATEGY=$(zm_read_user_state "$DATA_ROOT" "$TEST_UID" selected-strategy)
+ORIGINAL_IPSET=$(zm_read_user_state "$DATA_ROOT" "$TEST_UID" ipset-mode)
 ORIGINAL_RUNNING=0
 INSTALLED=0
 CANCELLED=0
 
-case "$DATA_ROOT" in
-    /Users/*/'Library/Application Support/ZapretMac') ;;
-    *) exit 1 ;;
-esac
-case "$TEST_UID:$TEST_GID" in
-    *[!0-9:]*|:|*:|:*) exit 1 ;;
-esac
-
 if /usr/bin/pgrep -x utunws >/dev/null 2>&1; then ORIGINAL_RUNNING=1; fi
+
+# Состояние пользователя меняется только от его имени (root не пишет в DATA_ROOT).
+write_user_state() {
+    printf '%s\n' "$2" | zm_write_user_file "$TEST_UID" "$DATA_ROOT/$1"
+}
 
 restore() {
     trap - EXIT INT TERM HUP
     set_progress 'Восстановление настроек'
-    printf '%s\n' "$ORIGINAL_STRATEGY" >"$DATA_ROOT/selected-strategy"
-    printf '%s\n' "$ORIGINAL_IPSET" >"$DATA_ROOT/ipset-mode"
+    write_user_state selected-strategy "$ORIGINAL_STRATEGY" || true
+    write_user_state ipset-mode "$ORIGINAL_IPSET" || true
     if [ "$ORIGINAL_RUNNING" -eq 1 ]; then
         if [ "$INSTALLED" -eq 1 ]; then
-            "$BASE/restart.sh" >/dev/null 2>&1 || true
+            /bin/sh "$BASE/restart.sh" >/dev/null 2>&1 || true
         else
-            "$SOURCE/install.sh" "$SOURCE" "$DATA_ROOT" >/dev/null 2>&1 || true
+            /bin/sh "$SELF_DIR/install.sh" "$DATA_ROOT" "$TEST_UID" >/dev/null 2>&1 || true
         fi
     else
-        "$SOURCE/stop.sh" >/dev/null 2>&1 || true
+        /bin/sh "$SELF_DIR/stop.sh" >/dev/null 2>&1 || true
     fi
-    /usr/sbin/chown "$TEST_UID:$TEST_GID" "$REPORT" 2>/dev/null || true
-    /bin/chmod 644 "$REPORT" 2>/dev/null || true
-    /bin/rm -f "$PROGRESS" "$CANCEL"
+    /bin/chmod 644 "$REPORT" "$RESULTS" "$HISTORY" 2>/dev/null || true
+    /bin/rm -f "$PROGRESS"
+    zm_rm_user_file "$TEST_UID" "$CANCEL"
     /bin/rm -rf "$TMP"
 }
 
-trap restore EXIT INT TERM HUP
+# Сигналы завершают скрипт, а восстановление выполняется один раз в обработчике EXIT.
+trap restore EXIT
+trap 'exit 1' INT TERM HUP
 
 run_user() {
-    /usr/bin/sudo -u "#$TEST_UID" -H "$@"
+    zm_as_user "$TEST_UID" "$@"
 }
 
 set_progress() {
     printf '%s\n' "$1" >"$PROGRESS"
-    /usr/sbin/chown "$TEST_UID:$TEST_GID" "$PROGRESS" 2>/dev/null || true
 }
 
 cancel_requested() {
@@ -171,13 +212,13 @@ wait_for_engine() {
 start_strategy() {
     STRATEGY=$1
     OLD_PID=$(/usr/bin/pgrep -x utunws 2>/dev/null | /usr/bin/head -1)
-    printf '%s\n' "$STRATEGY" >"$DATA_ROOT/selected-strategy"
-    printf 'any\n' >"$DATA_ROOT/ipset-mode"
+    write_user_state selected-strategy "$STRATEGY" || return 1
+    write_user_state ipset-mode any || return 1
     if [ "$INSTALLED" -eq 0 ]; then
-        if ! "$SOURCE/install.sh" "$SOURCE" "$DATA_ROOT" >"$TMP/install.log" 2>&1; then return 1; fi
+        if ! /bin/sh "$SELF_DIR/install.sh" "$DATA_ROOT" "$TEST_UID" >"$TMP/install.log" 2>&1; then return 1; fi
         INSTALLED=1
     else
-        if ! "$BASE/restart.sh" >"$TMP/restart.log" 2>&1; then return 1; fi
+        if ! /bin/sh "$BASE/restart.sh" >"$TMP/restart.log" 2>&1; then return 1; fi
     fi
     wait_for_engine "$OLD_PID"
 }
@@ -193,8 +234,10 @@ redirector.googlevideo.com
 www.gstatic.com'
 
 : >"$REPORT"
+: >"$RESULTS"
+/bin/chmod 644 "$REPORT" "$RESULTS"
 set_progress 'Подготовка'
-"$SOURCE/stop.sh" >/dev/null 2>&1 || true
+/bin/sh "$SELF_DIR/stop.sh" >/dev/null 2>&1 || true
 INDEX=0
 while IFS= read -r HOST; do
     INDEX=$((INDEX + 1))
@@ -205,6 +248,11 @@ EOF
 wait
 if cancel_requested; then
     printf 'Остановлено\n' >>"$REPORT"
+    # тест всё равно был запущен — запись об этом остаётся и в результатах, и в истории
+    ZM_EARLY_STOP=$(/bin/date '+%Y-%m-%dT%H:%M:%S%z')
+    printf '#run\t%s\t0\t0\t0\t1\n' "$ZM_EARLY_STOP" >>"$RESULTS"
+    printf '%s\t\t\t-1\t0\t0\t1\n' "$ZM_EARLY_STOP" >>"$HISTORY"
+    /bin/chmod 644 "$RESULTS" "$HISTORY" 2>/dev/null || true
     exit 0
 fi
 
@@ -222,6 +270,7 @@ printf '%s\n' "$TARGETS" | while IFS= read -r HOST; do
 done
 if [ -s "$TMP/tls13" ]; then TLS13=1; fi
 
+RUN_STARTED=$(/bin/date '+%Y-%m-%dT%H:%M:%S%z')
 {
     /bin/date '+%Y-%m-%d %H:%M:%S %z'
     if [ "$TLS13" -eq 1 ]; then printf 'TLS1.3: yes\n'; else printf 'TLS1.3: no\n'; fi
@@ -251,8 +300,17 @@ AVAILABLE_COUNT=$(/bin/ls "$TMP"/available-* 2>/dev/null | /usr/bin/wc -l | /usr
 BEST_SCORE=-1
 BEST_TLS=-1
 BEST_NAMES=''
+BEST_ID=''
+BEST_NAME=''
+BEST_TIES=0
+# Таблица в отчёте и машиночитаемые строки пишутся в подкаталог TMP: цикл по
+# стратегиям идёт в основном шелле, но так проще не смешивать два формата.
+RESULTS_TMP="$TMP/report-table"
+RESULTS_ROWS="$TMP/results-rows"
+: >"$RESULTS_TMP"
+: >"$RESULTS_ROWS"
 STRATEGY_NUMBER=0
-STRATEGY_TOTAL=$(/usr/bin/wc -l <"$SOURCE/strategies.tsv" | /usr/bin/tr -d ' ')
+STRATEGY_TOTAL=$(/usr/bin/wc -l <"$SELF_DIR/strategies.tsv" | /usr/bin/tr -d ' ')
 MAX_TOTAL=$((AVAILABLE_COUNT * (3 + TLS13)))
 printf '\n%-34s %7s %7s %7s %7s %7s\n' 'Strategy' 'Score' 'Ping' 'HTTP' 'TLS1.2' 'TLS1.3' >>"$REPORT"
 TAB=$(printf '\t')
@@ -312,21 +370,58 @@ EOF
 $TARGETS
 EOF
     if [ "$TLS13" -eq 1 ]; then TLS13_TEXT="$TLS13_OK/$AVAILABLE_COUNT"; else TLS13_TEXT='-'; fi
-    printf '%-34s %7s %7s %7s %7s %7s\n' "$STRATEGY_NAME" "$SCORE/$TOTAL" "$PING_OK/$AVAILABLE_COUNT" "$HTTP_OK/$AVAILABLE_COUNT" "$TLS12_OK/$AVAILABLE_COUNT" "$TLS13_TEXT" >>"$REPORT"
+    printf '%-34s %7s %7s %7s %7s %7s\n' "$STRATEGY_NAME" "$SCORE/$TOTAL" "$PING_OK/$AVAILABLE_COUNT" "$HTTP_OK/$AVAILABLE_COUNT" "$TLS12_OK/$AVAILABLE_COUNT" "$TLS13_TEXT" >>"$RESULTS_TMP"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$STRATEGY_ID" "$STRATEGY_NAME" "$SCORE" "$TOTAL" \
+        "$PING_OK" "$HTTP_OK" "$TLS12_OK" "$TLS13_OK" "$AVAILABLE_COUNT" >>"$RESULTS_ROWS"
     if [ "$SCORE" -gt "$BEST_SCORE" ] || { [ "$SCORE" -eq "$BEST_SCORE" ] && [ "$TLS_SCORE" -gt "$BEST_TLS" ]; }; then
         BEST_SCORE=$SCORE
         BEST_TLS=$TLS_SCORE
         BEST_NAMES=$STRATEGY_NAME
+        BEST_ID=$STRATEGY_ID
+        BEST_NAME=$STRATEGY_NAME
+        BEST_TIES=0
     elif [ "$SCORE" -eq "$BEST_SCORE" ] && [ "$TLS_SCORE" -eq "$BEST_TLS" ]; then
         BEST_NAMES="$BEST_NAMES, $STRATEGY_NAME"
+        BEST_TIES=$((BEST_TIES + 1))
     fi
-done <"$SOURCE/strategies.tsv"
+done <"$SELF_DIR/strategies.tsv"
+
+# Таблица со стратегиями попадает в текстовый отчёт целиком
+/bin/cat "$RESULTS_TMP" >>"$REPORT"
 
 if [ "$CANCELLED" -eq 1 ] || cancel_requested; then
+    RUN_CANCELLED=1
     printf '\nОстановлено\n' >>"$REPORT"
 elif [ "$BEST_SCORE" -ge 0 ]; then
+    RUN_CANCELLED=0
     printf '\nЛучшая: %s (%s/%s)\n' "$BEST_NAMES" "$BEST_SCORE" "$MAX_TOTAL" >>"$REPORT"
 else
+    RUN_CANCELLED=0
     printf '\nЛучшая: не определена\n' >>"$REPORT"
 fi
+
+# Машиночитаемые результаты: строка #run с условиями запуска, затем по строке на
+# стратегию. Приложение сортирует их по числу успешных проверок.
+TESTED=$(/usr/bin/wc -l <"$RESULTS_ROWS" | /usr/bin/tr -d ' ')
+{
+    printf '#run\t%s\t%s\t%s\t%s\t%s\n' \
+        "$RUN_STARTED" "$AVAILABLE_COUNT" "$MAX_TOTAL" "$TLS13" "$RUN_CANCELLED"
+    /bin/cat "$RESULTS_ROWS"
+} >>"$RESULTS"
+
+# История: одна строка на запуск, последние $ZM_HISTORY_MAX записей.
+HISTORY_NAME=$BEST_NAME
+if [ "$BEST_TIES" -gt 0 ]; then HISTORY_NAME="$BEST_NAME +$BEST_TIES"; fi
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$RUN_STARTED" "$BEST_ID" "$HISTORY_NAME" "$BEST_SCORE" "$MAX_TOTAL" "$TESTED" "$RUN_CANCELLED" >>"$HISTORY"
+if [ "$(/usr/bin/wc -l <"$HISTORY" | /usr/bin/tr -d ' ')" -gt "$ZM_HISTORY_MAX" ]; then
+    if /usr/bin/tail -n "$ZM_HISTORY_MAX" "$HISTORY" >"$HISTORY.new"; then
+        /bin/chmod 644 "$HISTORY.new"
+        /bin/mv -f "$HISTORY.new" "$HISTORY"
+    else
+        /bin/rm -f "$HISTORY.new"
+    fi
+fi
+/bin/chmod 644 "$RESULTS" "$HISTORY" 2>/dev/null || true
 printf 'Готово\n'

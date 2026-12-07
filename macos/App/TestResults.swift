@@ -1,0 +1,126 @@
+import Foundation
+
+/// One strategy's line from a strategy test: how many checks of each kind succeeded.
+struct TestResultRow {
+    let id: String
+    let name: String
+    let score: Int
+    let total: Int
+    let ping: Int
+    let http: Int
+    let tls12: Int
+    let tls13: Int
+    let hosts: Int
+
+    /// Share of successful checks, 0…1. Used for sorting and for the bar in the table.
+    var ratio: Double { total > 0 ? Double(score) / Double(total) : 0 }
+}
+
+/// One past run of the test.
+struct TestRunRecord {
+    let date: Date
+    let bestID: String
+    let bestName: String
+    let bestScore: Int
+    let maxScore: Int
+    let tested: Int
+    let cancelled: Bool
+}
+
+/// The machine-readable side of the strategy test, written by Payload/test-strategies.sh into the
+/// service's state directory. `strategy-test.tsv` holds the last run, `strategy-test-history.tsv`
+/// one line per run. Both are root-owned and world-readable; the app only reads them.
+enum TestResults {
+    static let resultsFile = "strategy-test.tsv"
+    static let historyFile = "strategy-test-history.tsv"
+
+    struct Run {
+        let date: Date?
+        let hosts: Int
+        let maxScore: Int
+        let tls13: Bool
+        let cancelled: Bool
+        /// Best first: most successful checks, then the better TLS result, then the name.
+        let rows: [TestResultRow]
+    }
+
+    private static let formatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    private static func date(_ text: String) -> Date? {
+        formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+
+    /// nil when no test has been run yet (or the file is unreadable or malformed).
+    static func lastRun(in state: URL) -> Run? {
+        guard let text = try? String(contentsOf: state.appendingPathComponent(resultsFile), encoding: .utf8) else {
+            return nil
+        }
+        var date: Date?
+        var hosts = 0, maxScore = 0
+        var tls13 = false, cancelled = false
+        var rows: [TestResultRow] = []
+        var sawHeader = false
+        for line in text.components(separatedBy: "\n") {
+            let fields = line.components(separatedBy: "\t")
+            if fields.first == "#run" {
+                // a new header starts a new run: keep only the most recent one
+                guard fields.count >= 6 else { continue }
+                sawHeader = true
+                rows.removeAll()
+                date = Self.date(fields[1])
+                hosts = Int(fields[2]) ?? 0
+                maxScore = Int(fields[3]) ?? 0
+                tls13 = fields[4] == "1"
+                cancelled = fields[5] == "1"
+                continue
+            }
+            guard fields.count >= 9, !fields[0].isEmpty, !fields[0].hasPrefix("#") else { continue }
+            guard let score = Int(fields[2]), let total = Int(fields[3]) else { continue }
+            rows.append(TestResultRow(
+                id: fields[0],
+                name: fields[1].isEmpty ? fields[0] : fields[1],
+                score: score,
+                total: total,
+                ping: Int(fields[4]) ?? 0,
+                http: Int(fields[5]) ?? 0,
+                tls12: Int(fields[6]) ?? 0,
+                tls13: Int(fields[7]) ?? 0,
+                hosts: Int(fields[8]) ?? 0
+            ))
+        }
+        guard sawHeader else { return nil }
+        rows.sort {
+            if $0.score != $1.score { return $0.score > $1.score }
+            let a = $0.tls12 + $0.tls13, b = $1.tls12 + $1.tls13
+            if a != b { return a > b }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        return Run(date: date, hosts: hosts, maxScore: maxScore, tls13: tls13, cancelled: cancelled, rows: rows)
+    }
+
+    /// Most recent run first.
+    static func history(in state: URL) -> [TestRunRecord] {
+        guard let text = try? String(contentsOf: state.appendingPathComponent(historyFile), encoding: .utf8) else {
+            return []
+        }
+        var records: [TestRunRecord] = []
+        for line in text.components(separatedBy: "\n") {
+            let fields = line.components(separatedBy: "\t")
+            guard fields.count >= 7, let when = Self.date(fields[0]) else { continue }
+            records.append(TestRunRecord(
+                date: when,
+                bestID: fields[1],
+                bestName: fields[2],
+                bestScore: Int(fields[3]) ?? -1,
+                maxScore: Int(fields[4]) ?? 0,
+                tested: Int(fields[5]) ?? 0,
+                cancelled: fields[6] == "1"
+            ))
+        }
+        return records.reversed()
+    }
+}

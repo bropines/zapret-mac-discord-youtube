@@ -1,6 +1,9 @@
 .DS_Store
 /build
 /dist
-/nfq/utunws
-/nfq/utunwsa
-/nfq/utunwsx
+/nfq2/utunws
+/nfq2/utunwsa
+/nfq2/utunwsx
+/nfq2/.o
+/nfq2/.o-utunwsa
+/nfq2/.o-utunwsx

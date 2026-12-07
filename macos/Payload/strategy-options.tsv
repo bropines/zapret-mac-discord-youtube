@@ -1,0 +1,107 @@
+# strategy-options.tsv — единственный источник правды о том, какие параметры движка
+# (nfqws2/utunws, ядро zapret2) разрешено использовать в пользовательских стратегиях ZapretMac.
+# Читают: zm_filter_strategy (lib.sh, от root при каждом запуске службы) и приложение
+# (проверка при вводе). Всё, чего нет в таблице, отклоняется.
+#
+# ФОРМАТ ТАБЛИЦЫ
+#   Кодировка UTF-8, перевод строки LF. Пустые строки и строки, начинающиеся с "#",
+#   игнорируются. Остальные строки состоят ровно из трёх полей, разделённых одним
+#   символом табуляции:   OPTION <TAB> KIND <TAB> ARG
+#   OPTION  полное имя параметра с "--", например --lua-desync (строчные буквы,
+#           цифры, "-"). Сокращения имён (getopt_long_only) НЕ допускаются: сравнение точное.
+#   KIND    flag | optvalue | value | bin | lua | list | domains
+#   ARG     зависит от KIND; "-" если не используется.
+#   Для одного OPTION допускается несколько строк: строка стратегии принимается, если её
+#   принимает ХОТЯ БЫ ОДНА строка таблицы для этого параметра.
+#
+# ФОРМА СТРОКИ СТРАТЕГИИ
+#   Одна строка = один параметр движка: "--имя" или "--имя=значение" (значение — всё после
+#   ПЕРВОГО "="). Пробелов и табуляций внутри строки нет (по краям они и "\r" срезаются).
+#   Допустимы только печатные ASCII-символы 0x21..0x7E. Пустые строки и строки, начинающиеся
+#   с "#" (после срезания пробелов), в результат не попадают. Пары "--имя значение" через
+#   пробел запрещены.
+#   У значения ровно одна пара внешних двойных кавычек снимается ("..." -> ...), если она есть;
+#   в оставшемся значении кавычек быть не должно. Для KIND bin и list кавычки обязательны
+#   (после подстановки @BASE@/@LISTS@/@IPSET@ путь содержит пробел).
+#
+# KIND
+#   flag      у параметра нет значения. Строка должна быть ровно "OPTION" (ARG = "-").
+#   optvalue  значение необязательно. Допустима строка "OPTION" или "OPTION=ЗНАЧЕНИЕ",
+#             где ЗНАЧЕНИЕ целиком (^(ARG)$) подходит под регулярное выражение ARG.
+#   value     значение обязательно: "OPTION=ЗНАЧЕНИЕ", ЗНАЧЕНИЕ непустое и целиком
+#             подходит под ARG. Реализация ОБЯЗАНА самостоятельно обернуть шаблон в ^(...)$.
+#   lua       значение должно быть в точности  @"@LUA@/NAME"  (ведущий "@" — признак «читать
+#             из файла», он вне кавычек), где NAME = [A-Za-z0-9_][A-Za-z0-9_.-]* и NAME —
+#             существующий обычный файл (не ссылка) в каталоге lua установленного пакета
+#             (Payload/lua). ARG = "-". Проверку существования выполняет реализация
+#             (в lib.sh — функция zm_strategy_lua_names).
+#   bin       значение должно быть в точности  "@BASE@/bin/NAME"  (с кавычками), где NAME
+#             = [A-Za-z0-9_][A-Za-z0-9_.-]* и NAME — существующий обычный файл (не ссылка) в
+#             каталоге bin установленного пакета (Payload/bin). ARG = "-". Проверку
+#             существования выполняет реализация (в lib.sh — функция zm_strategy_bin_names).
+#   list      значение должно быть в точности  "@LISTS@/T"  для имени файла T из ARG, либо
+#             "@IPSET@", если токен @IPSET@ есть в ARG. ARG = список допустимых токенов
+#             через "|" (точное сравнение, не регулярное выражение).
+#   domains   значение — список имён хостов через ",": каждый элемент непустой и целиком
+#             подходит под ARG (регулярное выражение для одного элемента).
+#
+# РЕГУЛЯРНЫЕ ВЫРАЖЕНИЯ (ARG для optvalue/value/domains)
+#   Используется только общее подмножество POSIX ERE (BWK awk в macOS) и ICU
+#   (NSRegularExpression): символьные классы [...] (диапазоны, "-" только последним, "+" и
+#   "." внутри класса — литералы), группы (...), чередование |, квантификаторы ? * +,
+#   литералы. НЕ используются: {m,n}, \d \w \s, обратные ссылки, якоря в теле шаблона,
+#   ленивые квантификаторы. Литерал "+" и "." вне класса записываются как [+] и [.].
+#   Шаблон никогда не должен принимать пустую строку.
+#
+# ОБЩИЕ ОГРАНИЧЕНИЯ (проверяются поверх таблицы)
+#   * размер файла <= 65536 байт; строк с параметрами (не комментариев) <= 200;
+#     длина строки <= 400 символов; NUL в файле запрещён;
+#   * в значении (после снятия кавычек) запрещены: ".." и символы $ ` ; & | < > ( ) { } [ ] \ ' " * ?
+#     (защита от расширений оболочки: движок разбирает файл конфигурации через wordexp);
+#   * в файле должен быть хотя бы один параметр --lua-desync;
+#   * подстановки @BASE@, @LISTS@, @IPSET@ допустимы только там, где их разрешает KIND.
+#
+# ЯДРО ZAPRET2
+#   Стратегия — это файл конфигурации движка nfqws2/utunws: фильтры профиля, типы полезной
+#   нагрузки (--payload) и действия --lua-desync=<функция>[:параметр=значение...]. Параметры
+#   --dpi-desync* из zapret 1.x больше не существуют.
+#
+# Не разрешены (намеренно): --debug, --dry-run, --version, --comment, --intercept, --port,
+# --qnum, --daemon, --chdir, --pidfile, --user, --uid, --writable, --interpreter, --server,
+# --ctrack-*, --payload-disable, --reasm-disable, --hostlist-auto*, --skip, --fuzz,
+# --lua-gc, --lua-desync=luaexec (исполняет произвольный Lua), --lua-init с произвольным
+# путём или с кодом в строке, @-файлы конфигурации и всё остальное, чего нет ниже.
+
+# --- desync engine init: only the lua scripts shipped in the package ---
+--lua-init	lua	-
+--blob	value	[A-Za-z0-9_][A-Za-z0-9_.-]*:0x([0-9A-Fa-f][0-9A-Fa-f])+
+# --- multi-strategy: profiles and templates ---
+--new	flag	-
+--new	value	[A-Za-z0-9_][A-Za-z0-9_.-]*
+--name	value	[A-Za-z0-9_][A-Za-z0-9_.-]*
+--template	optvalue	[A-Za-z0-9_][A-Za-z0-9_.-]*
+--import	value	[A-Za-z0-9_][A-Za-z0-9_.-]*
+--cookie	value	[A-Za-z0-9_][A-Za-z0-9_.-]*
+# --- profile filters ---
+--filter-l3	value	(ipv4|ipv6)(,(ipv4|ipv6))*
+--filter-tcp	value	([*]|~?[0-9][0-9]?[0-9]?[0-9]?[0-9]?(-[0-9][0-9]?[0-9]?[0-9]?[0-9]?)?)(,([*]|~?[0-9][0-9]?[0-9]?[0-9]?[0-9]?(-[0-9][0-9]?[0-9]?[0-9]?[0-9]?)?))*
+--filter-udp	value	([*]|~?[0-9][0-9]?[0-9]?[0-9]?[0-9]?(-[0-9][0-9]?[0-9]?[0-9]?[0-9]?)?)(,([*]|~?[0-9][0-9]?[0-9]?[0-9]?[0-9]?(-[0-9][0-9]?[0-9]?[0-9]?[0-9]?)?))*
+--filter-l7	value	(all|unknown|known|http|tls|dtls|quic|wireguard|dht|discord|stun|xmpp|dns|mtproto|bt|utp_bt)(,(all|unknown|known|http|tls|dtls|quic|wireguard|dht|discord|stun|xmpp|dns|mtproto|bt|utp_bt))*
+# --- host and ip lists (only the lists ZapretMac manages) ---
+--hostlist	list	list-general.txt|list-general-user.txt|list-google.txt|list-exclude.txt|list-exclude-user.txt
+--hostlist-exclude	list	list-general.txt|list-general-user.txt|list-google.txt|list-exclude.txt|list-exclude-user.txt
+--hostlist-domains	domains	[A-Za-z0-9_][A-Za-z0-9_.-]*
+--hostlist-exclude-domains	domains	[A-Za-z0-9_][A-Za-z0-9_.-]*
+--ipset	list	@IPSET@|ipset-all.txt|ipset-exclude.txt|ipset-exclude-user.txt
+--ipset-exclude	list	ipset-all.txt|ipset-exclude.txt|ipset-exclude-user.txt
+--ipset-ip	value	([0-9A-Fa-f:.]+(/[0-9][0-9]?[0-9]?)?)(,([0-9A-Fa-f:.]+(/[0-9][0-9]?[0-9]?)?))*
+--ipset-exclude-ip	value	([0-9A-Fa-f:.]+(/[0-9][0-9]?[0-9]?)?)(,([0-9A-Fa-f:.]+(/[0-9][0-9]?[0-9]?)?))*
+# --- ip -> hostname cache (used by the YouTube WS profile) ---
+--ipcache-hostname	optvalue	[01]
+--ipcache-lifetime	value	[0-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?
+# --- lua packet pass mode: which payloads and which packets the actions see ---
+--payload	value	(all|unknown|empty|known|ipv4|ipv6|icmp|http_req|http_reply|tls_client_hello|tls_server_hello|dtls_client_hello|dtls_server_hello|quic_initial|wireguard_initiation|wireguard_response|wireguard_cookie|wireguard_keepalive|wireguard_data|dht|discord_ip_discovery|stun|xmpp_stream|xmpp_starttls|xmpp_proceed|xmpp_features|dns_query|dns_response|mtproto_initial|bt_handshake|utp_bt_handshake)(,(all|unknown|empty|known|ipv4|ipv6|icmp|http_req|http_reply|tls_client_hello|tls_server_hello|dtls_client_hello|dtls_server_hello|quic_initial|wireguard_initiation|wireguard_response|wireguard_cookie|wireguard_keepalive|wireguard_data|dht|discord_ip_discovery|stun|xmpp_stream|xmpp_starttls|xmpp_proceed|xmpp_features|dns_query|dns_response|mtproto_initial|bt_handshake|utp_bt_handshake))*
+--out-range	value	[-<]?[ndspbxa][0-9]*([-<][ndspbxa][0-9]*)?
+--in-range	value	[-<]?[ndspbxa][0-9]*([-<][ndspbxa][0-9]*)?
+# --- lua desync action ---
+--lua-desync	value	(drop|fake|fakeddisorder|fakedsplit|hostfakesplit|http_domcase|http_hostcase|http_methodeol|http_unixeol|multidisorder_legacy|multidisorder_send|multidisorder|multisplit|oob|pktmod|rst|send_timer_delayed|send|synack_split|synack|syndata|tcpseg|tls_client_hello_clone|udplen|wssize_compensate|wssize_first_retry|wssize|wsize|quic_upgrade|dht_dn)(:[a-z0-9_]+(=[A-Za-z0-9_,.+=-]*)?)*
