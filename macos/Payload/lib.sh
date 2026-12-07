@@ -689,6 +689,11 @@ zm_ytws_profile() {
 # `tcpdump -i utun50`. Должны идти пакеты с флагом P (данные), а не только S (SYN).
 # Если видно только S — режим неверный.
 #
+# `flags any` задан явно, потому что для TCP-правила с состоянием pf иначе подставляет
+# своё умолчание `flags S/SA`: правило матчит только SYN, а весь остальной поток идёт
+# по записи состояния. В логе это видно по счётчикам правила — Evaluations 152 против
+# Packets 5007. С `flags any` правило проверяется на каждом пакете.
+#
 # UDP состояние не нужно: каждая датаграмма сверяется с правилом сама по себе, и без
 # состояния это уже работает — не трогаем то, что работает.
 zm_render_pf_rules() {
@@ -702,7 +707,7 @@ zm_render_pf_rules() {
     esac
     printf '%s\n' \
         'table <zm_local> const { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 224.0.0.0/4, 255.255.255.255 }' \
-        "pass out quick route-to (utun50 10.77.0.2) inet proto tcp from any to ! <zm_local> port {80,443,2053,2083,2087,2096,8443}${_zm_pf_user} ${_zm_pf_tcp_state}" \
+        "pass out quick route-to (utun50 10.77.0.2) inet proto tcp from any to ! <zm_local> port {80,443,2053,2083,2087,2096,8443}${_zm_pf_user} flags any ${_zm_pf_tcp_state}" \
         "pass out quick route-to (utun50 10.77.0.2) inet proto udp from any to ! <zm_local> port {443,19294:19344,50000:50100}${_zm_pf_user} no state"
 }
 
