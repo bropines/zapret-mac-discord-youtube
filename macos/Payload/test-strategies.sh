@@ -184,6 +184,34 @@ curl_test() {
     fi
 }
 
+# Системный curl в macOS собран с SecureTransport/LibreSSL и не принимает
+# --tls-max 1.3: любая попытка закрепить версию возвращает код 4. Поэтому
+# TLS 1.3 проверяем через openssl. Его код возврата тоже непригоден (в LibreSSL
+# всегда 1 из-за poll error при закрытии stdin), так что успех определяем по
+# строке Protocol в выводе.
+tls13_test() {
+    HOST=$1
+    IP=$2
+    OUT=$3
+    TMPOUT="$OUT.ssl"
+    run_user /usr/bin/openssl s_client -tls1_3 -connect "$IP:443" -servername "$HOST" </dev/null >"$TMPOUT" 2>&1 &
+    SPID=$!
+    N=0
+    while [ "$N" -lt 40 ]; do
+        kill -0 "$SPID" 2>/dev/null || break
+        sleep 0.1
+        N=$((N + 1))
+    done
+    if kill -0 "$SPID" 2>/dev/null; then kill -9 "$SPID" 2>/dev/null; fi
+    wait "$SPID" 2>/dev/null
+    if /usr/bin/grep -q 'Protocol  *: *TLSv1\.3' "$TMPOUT"; then
+        printf 'OK\t200\t0\n' >"$OUT"
+    else
+        printf 'FAIL\t000\t0\t1\n' >"$OUT"
+    fi
+    /bin/rm -f "$TMPOUT"
+}
+
 ping_test() {
     IP=$1
     OUT=$2
@@ -262,19 +290,10 @@ if cancel_requested; then
     exit 0
 fi
 
-TLS13=0
-INDEX=0
-printf '%s\n' "$TARGETS" | while IFS= read -r HOST; do
-    INDEX=$((INDEX + 1))
-    if [ -s "$TMP/selected-$INDEX" ]; then
-        IP=$(/usr/bin/awk -F "$(printf '\t')" '{print $3}' "$TMP/selected-$INDEX")
-        run_user /usr/bin/curl --noproxy '*' --resolve "$HOST:443:$IP" --connect-timeout 2 --max-time 3 --tlsv1.3 --tls-max 1.3 --http1.1 -sS -o /dev/null "https://$HOST/" >/dev/null 2>&1
-        STATUS=$?
-        if [ "$STATUS" -ne 4 ]; then printf '1\n' >"$TMP/tls13"; fi
-        break
-    fi
-done
-if [ -s "$TMP/tls13" ]; then TLS13=1; fi
+# TLS 1.3 меряем всегда: openssl есть в macOS из коробки, а прежняя проба
+# доступности выполнялась уже после остановки службы — на сети, где без обхода
+# закрыто всё, она не могла пройти и выключала целое измерение для всего теста.
+TLS13=1
 
 RUN_STARTED=$(/bin/date '+%Y-%m-%dT%H:%M:%S%z')
 {
@@ -344,7 +363,7 @@ while IFS="$TAB" read -r STRATEGY_ID STRATEGY_NAME; do
         ping_test "$IP" "$RESULT_DIR/$INDEX-ping" &
         curl_test http "$HOST" "$IP" "$RESULT_DIR/$INDEX-http" &
         curl_test tls12 "$HOST" "$IP" "$RESULT_DIR/$INDEX-tls12" &
-        if [ "$TLS13" -eq 1 ]; then curl_test tls13 "$HOST" "$IP" "$RESULT_DIR/$INDEX-tls13" & fi
+        if [ "$TLS13" -eq 1 ]; then tls13_test "$HOST" "$IP" "$RESULT_DIR/$INDEX-tls13" & fi
     done <<EOF
 $TARGETS
 EOF
