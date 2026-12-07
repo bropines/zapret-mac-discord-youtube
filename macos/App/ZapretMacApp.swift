@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Text fields in the rules window need a standard Edit menu for âC/âV/âA to work in an accessory app.
+    /// Text fields in the rules window need a standard Edit menu for ⌘C/⌘V/⌘A to work in an accessory app.
     private func installMainMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
@@ -425,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusItem.button?.image = statusImage(named: iconName)
         }
         statusItem.button?.toolTip = running ? L("status.tooltip.running") : L("status.tooltip.stopped")
-        let line = NSMutableAttributedString(string: "â ", attributes: [.foregroundColor: running ? NSColor.systemGreen : NSColor.systemGray])
+        let line = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: running ? NSColor.systemGreen : NSColor.systemGray])
         line.append(NSAttributedString(
             string: running ? L("status.running", strategyName, selectedIPSet) : L("status.stopped"),
             attributes: [.foregroundColor: NSColor.labelColor]
@@ -668,7 +668,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let size = serviceLogSize()
         try? handle.seek(toOffset: size >= offset ? offset : 0)
         guard let data = try? handle.readToEnd(), let text = String(data: data, encoding: .utf8) else { return nil }
-        return text.split(whereSeparator: \.isNewline).last { $0.contains("Ð¾ÑÐºÐ»Ð¾Ð½ÐµÐ½Ð°") || $0.contains("Ð¾ÑÐºÐ»Ð¾Ð½Ð¸Ð»") }.map(String.init)
+        return text.split(whereSeparator: \.isNewline).last { $0.contains("отклонена") || $0.contains("отклонил") }.map(String.init)
     }
 
     private func saveStrategy(_ strategy: UserStrategy, activate: Bool, done: @escaping (UserStrategy?, String?) -> Void) {
@@ -1093,9 +1093,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor]
         credits.append(NSAttributedString(string: L("about.credits") + "\n", attributes: body))
         for (title, link) in [
-            ("zapret â bol-van", "https://github.com/bol-van/zapret"),
-            ("zapret-discord-youtube â Flowseal", "https://github.com/Flowseal/zapret-discord-youtube"),
-            ("zapret-mac-discord-youtube â Flowseal", "https://github.com/Flowseal/zapret-mac-discord-youtube")
+            ("zapret — bol-van", "https://github.com/bol-van/zapret"),
+            ("zapret-discord-youtube — Flowseal", "https://github.com/Flowseal/zapret-discord-youtube"),
+            ("zapret-mac-discord-youtube — Flowseal", "https://github.com/Flowseal/zapret-mac-discord-youtube")
         ] {
             credits.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: link)!]))
         }
@@ -1106,7 +1106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Version and updates
 
     private var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "â"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
     }
 
     private var versionTitle: String {
@@ -1298,7 +1298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         // With confirmation on, the Touch ID sheet is the confirmation; the menu item itself turns
-        // into "ÐÑÑÐ°Ð½Ð¾Ð²Ð¸ÑÑ â â¦" once the test is running.
+        // into "Остановить — …" once the test is running.
         if !gate.isEnabled {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
@@ -1343,7 +1343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             let best = text.split(whereSeparator: \.isNewline)
-                .first { $0.hasPrefix("ÐÑÑÑÐ°Ñ:") }
+                .first { $0.hasPrefix("Лучшая:") }
                 .map(String.init) ?? L("test.done")
             self.refreshMenu()
             // the ranked list is more useful than the raw report; the report is one button away
