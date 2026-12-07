@@ -223,15 +223,21 @@ start_strategy() {
     wait_for_engine "$OLD_PID"
 }
 
+# Цели проверки. Кроме главных страниц сюда входят CDN, с которых грузятся
+# картинки: без них тест показывал отличный балл на сборке, где в Discord и X
+# не отображались изображения, — оценивались только discord.com и youtube.
 TARGETS='discord.com
 gateway.discord.gg
 cdn.discordapp.com
+media.discordapp.net
 updates.discord.com
 www.youtube.com
 youtu.be
 i.ytimg.com
 redirector.googlevideo.com
-www.gstatic.com'
+www.gstatic.com
+x.com
+pbs.twimg.com'
 
 : >"$REPORT"
 : >"$RESULTS"
