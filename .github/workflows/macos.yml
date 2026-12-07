@@ -16,7 +16,7 @@ jobs:
   scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Shell syntax
         run: |
           for f in macos/Payload/*.sh macos/*.sh macos/tools/*.sh; do
@@ -34,9 +34,12 @@ jobs:
           diff /tmp/ru /tmp/en
 
   build:
-    runs-on: macos-14
+    # Не фиксируем конкретную версию: GitHub выводит из обращения старые образы
+    # (macos-14 уже недоступен). Минимальная поддерживаемая система задаётся не
+    # раннером, а ключом -target ...-apple-macos14.0 в macos/build.sh.
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: bash ./macos/build.sh
       - name: Verify architectures
@@ -48,7 +51,7 @@ jobs:
       # трафика) и через фильтр пользовательских стратегий. Root не нужен.
       - name: Check strategies
         run: bash ./macos/tools/check-strategies.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ZapretMac-macOS-universal
           path: dist/ZapretMac-macOS-universal.zip
