@@ -20,13 +20,36 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 umask 022
 
-ZM_LABEL=io.github.flowseal.zapretmac
-ZM_BASE='/Library/Application Support/ZapretMac'
+ZM_LABEL=io.github.flowseal.zapretmac2
+ZM_BASE='/Library/Application Support/ZapretMac2'
 ZM_STATE="$ZM_BASE/state"
-ZM_PLIST=/Library/LaunchDaemons/io.github.flowseal.zapretmac.plist
-ZM_ANCHOR=com.apple/zapret-macos
-ZM_TOKEN_FILE=/var/run/zapret-macos.pf-token
-ZM_KEEPINIT_FILE=/var/db/zapret-macos.keepinit
+ZM_PLIST=/Library/LaunchDaemons/io.github.flowseal.zapretmac2.plist
+ZM_ANCHOR=com.apple/zapret-macos2
+ZM_TOKEN_FILE=/var/run/zapret-macos2.pf-token
+ZM_KEEPINIT_FILE=/var/db/zapret-macos2.keepinit
+
+# Идентификаторы старой службы (ZapretMac 1.x, ядро zapret v1). У версии 2 все свои:
+# метка LaunchDaemon, каталог службы, якорь pf, интерфейс utun и имя процесса движка, —
+# поэтому установка одной больше не затирает другую. Но перехватывать один и тот же
+# трафик они не могут: pf берёт первое правило quick, а дочерние якоря com.apple/*
+# разбираются по алфавиту, так что "zapret-macos" окажется раньше "zapret-macos2" и
+# соединения уйдут в чужой движок. Поэтому установка отказывается идти, пока старая
+# служба активна, а запуск пишет об этом в журнал.
+ZM_LEGACY_LABEL=io.github.flowseal.zapretmac
+ZM_LEGACY_PLIST=/Library/LaunchDaemons/io.github.flowseal.zapretmac.plist
+ZM_LEGACY_ANCHOR=com.apple/zapret-macos
+ZM_LEGACY_ENGINE=utunws
+ZM_LEGACY_HINT='Обнаружена старая служба ZapretMac 1.x. Выйдите из старого приложения и удалите его службу (пункт «Удалить службу…» в его меню), затем повторите.'
+
+# Активна ли старая служба: запущен её движок, загружен её LaunchDaemon или в её якоре
+# pf остались правила перехвата.
+zm_legacy_active() {
+    /usr/bin/pgrep -x "$ZM_LEGACY_ENGINE" >/dev/null 2>&1 && return 0
+    /bin/launchctl print "system/$ZM_LEGACY_LABEL" >/dev/null 2>&1 && return 0
+    /sbin/pfctl -a "$ZM_LEGACY_ANCHOR" -sr 2>/dev/null | /usr/bin/grep -q route-to && return 0
+    return 1
+}
+
 ZM_LIST_NAMES='list-general.txt list-general-user.txt list-google.txt list-exclude.txt list-exclude-user.txt ipset-all.txt ipset-exclude.txt ipset-exclude-user.txt'
 
 # Каталог Lua-скриптов движка (zapret2). Стратегии ссылаются на него через @LUA@.
@@ -144,7 +167,7 @@ zm_check_dir_owned() {
 
 # zm_validate_data_root DATA_ROOT UID
 # Возвращает 0 только если DATA_ROOT — ровно "<домашний каталог UID>/Library/Application
-# Support/ZapretMac", а сам каталог и lists/ — настоящие каталоги этого пользователя.
+# Support/ZapretMac2", а сам каталог и lists/ — настоящие каталоги этого пользователя.
 zm_validate_data_root() {
     _zm_vd_root=${1-}
     _zm_vd_uid=${2-}
@@ -160,7 +183,7 @@ zm_validate_data_root() {
         zm_err 'Не удалось определить домашний каталог пользователя'
         return 1
     fi
-    if [ "$_zm_vd_root" != "$_zm_vd_home/Library/Application Support/ZapretMac" ]; then
+    if [ "$_zm_vd_root" != "$_zm_vd_home/Library/Application Support/ZapretMac2" ]; then
         zm_err 'Путь к данным не совпадает с домашним каталогом пользователя'
         return 1
     fi
@@ -190,7 +213,7 @@ zm_update_args_ok() {
         *:*) return 1 ;;
     esac
     case "$1:$2:$4:$6" in
-        "$4"/extracted/ZapretMac.app:*.app:*/ZapretMac-Update-*:/Users/*/'Library/Application Support/ZapretMac') ;;
+        "$4"/extracted/ZapretMac2.app:*.app:*/ZapretMac2-Update-*:/Users/*/'Library/Application Support/ZapretMac2') ;;
         *) return 1 ;;
     esac
     case "$3:$7:$8" in
@@ -551,7 +574,7 @@ zm_stop_service() {
     /bin/launchctl disable "system/$ZM_LABEL" >/dev/null 2>&1 || true
     /bin/launchctl bootout "system/$ZM_LABEL" >/dev/null 2>&1 || true
     zm_clear_intercept
-    /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
+    /usr/bin/pkill -9 -x utunws2 >/dev/null 2>&1 || true
     zm_release_pf_token
     zm_restore_keepinit
     return 0
@@ -595,7 +618,7 @@ zm_remove_stage_dir() {
 # Правила pf (чистая функция)
 # ---------------------------------------------------------------------------
 
-# zm_render_pf_rules ROOT_MODE -> правила якоря com.apple/zapret-macos в stdout.
+# zm_render_pf_rules ROOT_MODE -> правила якоря com.apple/zapret-macos2 в stdout.
 # ROOT_MODE=0 (по умолчанию): трафик процессов root не перенаправляется (user { >root }).
 # ROOT_MODE=1: перенаправляется и трафик root.
 # Адреса назначения из таблицы zm_local (loopback, локальные сети, link-local, multicast,
@@ -674,7 +697,7 @@ zm_ytws_profile() {
 # TCP_STATE: keep (по умолчанию) или no.
 #
 # В macOS, начиная где-то с Darwin 27, `route-to` у правила БЕЗ состояния применяется
-# только к пакету, открывающему поток: в utun50 попадает один SYN, а ACK и ClientHello
+# только к пакету, открывающему поток: в utun60 попадает один SYN, а ACK и ClientHello
 # уходят мимо движка. Обход при этом не срабатывает вообще — в тесте все стратегии
 # дают одинаковый результат. `keep state` заставляет pf заворачивать весь поток.
 #
@@ -683,10 +706,10 @@ zm_ytws_profile() {
 # по умолчанию keep (рабочий вариант на новых системах), а на старой системе, если
 # keep почему-то мешает, можно вернуть прежнее поведение:
 #
-#     echo no > ~/Library/Application\ Support/ZapretMac/pf-tcp-state
+#     echo no > ~/Library/Application\ Support/ZapretMac2/pf-tcp-state
 #
 # Как проверить, какой режим нужен: во время запроса к сайту посмотреть
-# `tcpdump -i utun50`. Должны идти пакеты с флагом P (данные), а не только S (SYN).
+# `tcpdump -i utun60`. Должны идти пакеты с флагом P (данные), а не только S (SYN).
 # Если видно только S — режим неверный.
 #
 # `flags any` задан явно, потому что для TCP-правила с состоянием pf иначе подставляет
@@ -707,8 +730,8 @@ zm_render_pf_rules() {
     esac
     printf '%s\n' \
         'table <zm_local> const { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 224.0.0.0/4, 255.255.255.255 }' \
-        "pass out quick route-to (utun50 10.77.0.2) inet proto tcp from any to ! <zm_local> port {80,443,2053,2083,2087,2096,8443}${_zm_pf_user} flags any ${_zm_pf_tcp_state}" \
-        "pass out quick route-to (utun50 10.77.0.2) inet proto udp from any to ! <zm_local> port {443,19294:19344,50000:50100}${_zm_pf_user} no state"
+        "pass out quick route-to (utun60 10.77.1.2) inet proto tcp from any to ! <zm_local> port {80,443,2053,2083,2087,2096,8443}${_zm_pf_user} flags any ${_zm_pf_tcp_state}" \
+        "pass out quick route-to (utun60 10.77.1.2) inet proto udp from any to ! <zm_local> port {443,19294:19344,50000:50100}${_zm_pf_user} no state"
 }
 
 # ---------------------------------------------------------------------------
@@ -776,7 +799,7 @@ zm_filter_strategy() {
         zm_err 'Стратегия: не найдена таблица допустимых параметров'
         return 1
     fi
-    if ! _zm_fs_tmp=$(/usr/bin/mktemp "${ZM_TMPDIR:-/var/run}/zapret-macos.strategy-tmp.XXXXXX"); then
+    if ! _zm_fs_tmp=$(/usr/bin/mktemp "${ZM_TMPDIR:-/var/run}/zapret-macos2.strategy-tmp.XXXXXX"); then
         zm_err 'Стратегия: не удалось создать временный файл'
         return 1
     fi
@@ -944,7 +967,7 @@ zm_validate_strategy_file() {
         zm_err 'Недопустимые параметры пользовательской стратегии'
         return 1
     fi
-    if ! _zm_vs_tmp=$(/usr/bin/mktemp "${ZM_TMPDIR:-/var/run}/zapret-macos.strategy-raw.XXXXXX"); then
+    if ! _zm_vs_tmp=$(/usr/bin/mktemp "${ZM_TMPDIR:-/var/run}/zapret-macos2.strategy-raw.XXXXXX"); then
         zm_err 'Стратегия: не удалось создать временный файл'
         return 1
     fi
@@ -963,8 +986,8 @@ zm_validate_strategy_file() {
 }
 
 # zm_engine_dry_run CONF
-# Проверяет готовый файл конфигурации самим движком: `utunws --dry-run` разбирает параметры,
-# загружает списки и завершается без сети и без pf. Движок: ZM_ENGINE или $ZM_BASE/bin/utunws.
+# Проверяет готовый файл конфигурации самим движком: `utunws2 --dry-run` разбирает параметры,
+# загружает списки и завершается без сети и без pf. Движок: ZM_ENGINE или $ZM_BASE/bin/utunws2.
 # При отказе последние строки вывода движка печатаются в stderr.
 zm_engine_dry_run() {
     _zm_dr_conf=$1.dry
@@ -972,7 +995,7 @@ zm_engine_dry_run() {
         /bin/rm -f "$_zm_dr_conf"
         return 1
     fi
-    "${ZM_ENGINE:-$ZM_BASE/bin/utunws}" "@$_zm_dr_conf" >"$_zm_dr_conf.out" 2>&1
+    "${ZM_ENGINE:-$ZM_BASE/bin/utunws2}" "@$_zm_dr_conf" >"$_zm_dr_conf.out" 2>&1
     _zm_dr_rc=$?
     if [ "$_zm_dr_rc" -ne 0 ]; then
         /usr/bin/tail -n 5 "$_zm_dr_conf.out" >&2 2>/dev/null || true

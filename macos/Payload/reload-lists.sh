@@ -46,9 +46,9 @@ fi
 
 zm_install_user_lists "$DATA_ROOT" "$USER_UID" "$ZM_BASE/lists" || exit 1
 
-if /usr/bin/pgrep -x utunws >/dev/null 2>&1; then
-    if ! /usr/bin/pkill -HUP -x utunws >/dev/null 2>&1; then
-        zm_err 'Списки обновлены, но не удалось отправить сигнал перезагрузки движку utunws'
+if /usr/bin/pgrep -x utunws2 >/dev/null 2>&1; then
+    if ! /usr/bin/pkill -HUP -x utunws2 >/dev/null 2>&1; then
+        zm_err 'Списки обновлены, но не удалось отправить сигнал перезагрузки движку utunws2'
         exit 1
     fi
 fi

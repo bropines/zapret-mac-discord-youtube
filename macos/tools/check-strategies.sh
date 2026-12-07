@@ -9,9 +9,9 @@
 #      пользовательские стратегии (zm_filter_strategy + strategy-options.tsv).
 #
 # Рабочий каталог создаётся в пути С ПРОБЕЛОМ, потому что настоящий $BASE —
-# "/Library/Application Support/ZapretMac": так ловятся ошибки кавычек.
+# "/Library/Application Support/ZapretMac2": так ловятся ошибки кавычек.
 #
-# Использование: ./macos/tools/check-strategies.sh [путь-к-utunws]
+# Использование: ./macos/tools/check-strategies.sh [путь-к-utunws2]
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
@@ -26,12 +26,12 @@ fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/zapretmac-check.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT INT TERM
-BASE="$WORK/Application Support/ZapretMac"
+BASE="$WORK/Application Support/ZapretMac2"
 LISTS="$BASE/lists"
 mkdir -p "$LISTS"
 cp -R "$PAYLOAD/lua" "$BASE/lua"
 cp -R "$PAYLOAD/bin" "$BASE/bin"
-cp "$ENGINE" "$BASE/bin/utunws"
+cp "$ENGINE" "$BASE/bin/utunws2"
 # движок берёт файлы фейков из каталога своего бинарника, поэтому запускаем его оттуда
 for f in "$PAYLOAD"/default-lists/*.txt; do
     case ${f##*/} in lists-version.txt) continue ;; esac
@@ -58,7 +58,7 @@ for MODE in $ZM_YTWS_MODES; do
           | sed -e "s|@BASE@|$BASE|g" -e "s|@LISTS@|$LISTS|g" \
                 -e "s|@LUA@|$ZM_LUA_DIR|g" -e "s|@IPSET@|$LISTS/ipset-all.txt|g"
         } >"$WORK/rendered.conf"
-        if OUT=$("$BASE/bin/utunws" "@$WORK/rendered.conf" 2>&1); then
+        if OUT=$("$BASE/bin/utunws2" "@$WORK/rendered.conf" 2>&1); then
             PASS=$((PASS + 1))
         else
             FAIL=$((FAIL + 1))

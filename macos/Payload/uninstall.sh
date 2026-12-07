@@ -37,7 +37,7 @@ STATUS=0
 /bin/rm -f "$ZM_PLIST" || STATUS=1
 /bin/rm -rf "$ZM_BASE" || STATUS=1
 /bin/rm -f "$ZM_KEEPINIT_FILE" || STATUS=1
-/bin/rm -f /var/run/zapret-macos.* || STATUS=1
+/bin/rm -f /var/run/zapret-macos2.* || STATUS=1
 
 if [ "$STATUS" -ne 0 ]; then
     zm_err 'Не удалось удалить часть файлов ZapretMac'

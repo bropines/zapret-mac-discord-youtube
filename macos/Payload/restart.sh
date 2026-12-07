@@ -1,6 +1,6 @@
 #!/bin/sh
 # Перезапускает установленный сервис (kickstart). Без аргументов; запускается из
-# установленной root-копии /Library/Application Support/ZapretMac.
+# установленной root-копии /Library/Application Support/ZapretMac2.
 
 # --- zm-bootstrap: идентичный блок во всех входных скриптах (проверка до подключения lib.sh) ---
 PATH=/usr/bin:/bin:/usr/sbin:/sbin

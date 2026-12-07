@@ -112,7 +112,7 @@ if [ -L "$NEW_APP" ] || [ ! -d "$NEW_APP" ] || [ -L "$TARGET_APP" ] || [ ! -d "$
     zm_err 'Не найдено новое или обновляемое приложение'
     exit 1
 fi
-if [ ! -f "$NEW_APP/Contents/Info.plist" ] || [ ! -x "$NEW_APP/Contents/MacOS/ZapretMac" ]; then
+if [ ! -f "$NEW_APP/Contents/Info.plist" ] || [ ! -x "$NEW_APP/Contents/MacOS/ZapretMac2" ]; then
     zm_err 'Новое приложение повреждено: нет Info.plist или исполняемого файла'
     exit 1
 fi
@@ -120,8 +120,8 @@ fi
 # Проверка подписи и архитектур (macOS 27: lipo не принимает несколько -verify_arch сразу).
 verify_bundle() {
     /usr/bin/codesign --verify --deep --strict "$1" \
-        && /usr/bin/lipo "$1/Contents/MacOS/ZapretMac" -verify_arch x86_64 \
-        && /usr/bin/lipo "$1/Contents/MacOS/ZapretMac" -verify_arch arm64
+        && /usr/bin/lipo "$1/Contents/MacOS/ZapretMac2" -verify_arch x86_64 \
+        && /usr/bin/lipo "$1/Contents/MacOS/ZapretMac2" -verify_arch arm64
 }
 
 # Второй root-stage: новое приложение копируется сюда и проверяется уже в копии,
@@ -129,13 +129,13 @@ verify_bundle() {
 NEW_STAGE=$(/usr/bin/mktemp -d /var/db/zapretmac-stage.XXXXXX)
 /usr/sbin/chown root:wheel "$NEW_STAGE"
 /bin/chmod 700 "$NEW_STAGE"
-STAGE_APP="$NEW_STAGE/ZapretMac.app"
+STAGE_APP="$NEW_STAGE/ZapretMac2.app"
 /usr/bin/ditto "$NEW_APP" "$STAGE_APP"
 /usr/sbin/chown -R root:wheel "$NEW_STAGE"
 /bin/chmod -R go-w "$NEW_STAGE"
 /bin/chmod -R ug-s "$NEW_STAGE"
 STAGE_PAYLOAD="$STAGE_APP/Contents/Resources/Payload"
-if [ ! -x "$STAGE_APP/Contents/MacOS/ZapretMac" ] || [ ! -f "$STAGE_PAYLOAD/install.sh" ] || [ ! -f "$STAGE_PAYLOAD/lib.sh" ]; then
+if [ ! -x "$STAGE_APP/Contents/MacOS/ZapretMac2" ] || [ ! -f "$STAGE_PAYLOAD/install.sh" ] || [ ! -f "$STAGE_PAYLOAD/lib.sh" ]; then
     zm_err 'Новое приложение повреждено: не найдены исполняемый файл или скрипты Payload'
     exit 1
 fi
@@ -152,7 +152,7 @@ while /bin/kill -0 "$APP_PID" >/dev/null 2>&1; do
 done
 
 PARENT=$(/usr/bin/dirname "$TARGET_APP")
-BACKUP="$PARENT/.ZapretMac.app.update-$$"
+BACKUP="$PARENT/.ZapretMac2.app.update-$$"
 OWNER=$(/usr/bin/stat -f %u "$TARGET_APP")
 GROUP=$(/usr/bin/stat -f %g "$TARGET_APP")
 ERROR_FILE="$DATA_ROOT/update-error"

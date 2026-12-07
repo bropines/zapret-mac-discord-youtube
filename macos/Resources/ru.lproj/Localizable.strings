@@ -1,8 +1,8 @@
 /* ZapretMac — ru */
 "about.credits" = "Основано на проекте zapret (bol-van) и сборке Flowseal.";
 "about.license" = "Лицензия MIT.";
-"app.name" = "ZapretMac";
-"auth.prompt" = "ZapretMac: %@";
+"app.name" = "ZapretMac 2";
+"auth.prompt" = "ZapretMac 2: %@";
 "error.operation" = "Операция не выполнена";
 "gate.cancel" = "Отмена";
 "gate.error" = "Не удалось подтвердить действие: %@";
@@ -10,6 +10,7 @@
 "ipset.any" = "any — все IPv4, кроме исключений";
 "ipset.loaded" = "loaded — список ipset-all";
 "ipset.none" = "none — без IP-обхода";
+"legacy.warning" = "Рядом работает старый ZapretMac 1.x — трафик уходит в него";
 "lists.done" = "Списки обновлены:\n%@\n\n%@";
 "lists.error.few" = "В файле %@ слишком мало записей, обновление отменено";
 "lists.error.http" = "Не удалось скачать %@ (код %ld)";
@@ -19,8 +20,8 @@
 "lists.error.shrunk" = "Новый %@ подозрительно меньше текущего, обновление отменено";
 "lists.summary.changed" = "%@: +%ld / −%ld";
 "lists.summary.same" = "%@: без изменений";
-"login.error" = "Не удалось изменить автозапуск: %@\nПереместите ZapretMac.app в папку «Программы» и повторите.";
-"menu.about" = "О программе ZapretMac";
+"login.error" = "Не удалось изменить автозапуск: %@\nПереместите ZapretMac2.app в папку «Программы» и повторите.";
+"menu.about" = "О программе ZapretMac 2";
 "menu.close" = "Закрыть окно";
 "menu.confirm" = "Подтверждать действия (Touch ID)";
 "menu.copy" = "Скопировать";
@@ -88,7 +89,7 @@
 "reason.strategy.delete" = "удалить пользовательскую стратегию";
 "reason.strategy.save" = "сохранить стратегию «%@»";
 "reason.test" = "запустить тест стратегий";
-"reason.uninstall" = "удалить службу ZapretMac";
+"reason.uninstall" = "удалить службу ZapretMac 2";
 "reason.update" = "установить обновление %@";
 "reason.ytws" = "переключить YouTube WS на «%@»";
 "results.apply" = "Выбрать стратегию";
@@ -149,8 +150,8 @@
 "rules.unsaved.title" = "Сохранить изменения?";
 "status.running" = "Работает — %@ · IPSet: %@";
 "status.stopped" = "Остановлено";
-"status.tooltip.running" = "ZapretMac запущен";
-"status.tooltip.stopped" = "ZapretMac остановлен";
+"status.tooltip.running" = "ZapretMac 2 запущен";
+"status.tooltip.stopped" = "ZapretMac 2 остановлен";
 "strategies.check" = "Проверить";
 "strategies.column" = "Стратегия";
 "strategies.copyname" = "%@ (копия)";
@@ -206,11 +207,11 @@
 "test.title" = "Тест стратегий";
 "uninstall.confirm" = "Удалить";
 "uninstall.done" = "Служба удалена. Приложение можно закрыть и удалить.";
-"uninstall.text" = "Обход блокировок будет остановлен, а файлы службы в /Library/Application Support/ZapretMac удалены. Ваши списки и настройки сохранятся.";
-"uninstall.title" = "Удалить службу ZapretMac?";
+"uninstall.text" = "Обход блокировок будет остановлен, а файлы службы в /Library/Application Support/ZapretMac2 удалены. Ваши списки и настройки сохранятся.";
+"uninstall.title" = "Удалить службу ZapretMac 2?";
 "update.error.check" = "Проверка обновления не пройдена";
 "update.error.digest" = "Контрольная сумма обновления не совпала";
-"update.error.location" = "Переместите ZapretMac.app из защищённой папки (например, в папку Applications) и запустите снова";
+"update.error.location" = "Переместите ZapretMac2.app из защищённой папки (например, в папку Applications) и запустите снова";
 "update.error.nodigest" = "У релиза нет контрольной суммы — обновление отменено";
 "update.error.start" = "Не удалось запустить установку обновления";
 "update.error.version" = "Архив релиза содержит неподходящую версию приложения";

@@ -1,8 +1,8 @@
 /* ZapretMac — en */
 "about.credits" = "Based on zapret by bol-van and the Flowseal build.";
 "about.license" = "MIT License.";
-"app.name" = "ZapretMac";
-"auth.prompt" = "ZapretMac: %@";
+"app.name" = "ZapretMac 2";
+"auth.prompt" = "ZapretMac 2: %@";
 "error.operation" = "The operation failed";
 "gate.cancel" = "Cancel";
 "gate.error" = "Could not confirm the action: %@";
@@ -10,6 +10,7 @@
 "ipset.any" = "any — all IPv4 except exclusions";
 "ipset.loaded" = "loaded — the ipset-all list";
 "ipset.none" = "none — no IP-based bypass";
+"legacy.warning" = "The old ZapretMac 1.x runs next to us and takes the traffic";
 "lists.done" = "Lists updated:\n%@\n\n%@";
 "lists.error.few" = "%@ has too few entries, update cancelled";
 "lists.error.http" = "Could not download %@ (status %ld)";
@@ -19,8 +20,8 @@
 "lists.error.shrunk" = "The new %@ is suspiciously smaller than the current one, update cancelled";
 "lists.summary.changed" = "%@: +%ld / −%ld";
 "lists.summary.same" = "%@: unchanged";
-"login.error" = "Could not change launch at login: %@\nMove ZapretMac.app to the Applications folder and try again.";
-"menu.about" = "About ZapretMac";
+"login.error" = "Could not change launch at login: %@\nMove ZapretMac2.app to the Applications folder and try again.";
+"menu.about" = "About ZapretMac 2";
 "menu.close" = "Close Window";
 "menu.confirm" = "Confirm Actions (Touch ID)";
 "menu.copy" = "Copy";
@@ -88,7 +89,7 @@
 "reason.strategy.delete" = "delete the custom strategy";
 "reason.strategy.save" = "save the strategy “%@”";
 "reason.test" = "run the strategy test";
-"reason.uninstall" = "remove the ZapretMac service";
+"reason.uninstall" = "remove the ZapretMac 2 service";
 "reason.update" = "install update %@";
 "reason.ytws" = "switch YouTube WS to “%@”";
 "results.apply" = "Use this strategy";
@@ -149,8 +150,8 @@
 "rules.unsaved.title" = "Save changes?";
 "status.running" = "Running — %@ · IPSet: %@";
 "status.stopped" = "Stopped";
-"status.tooltip.running" = "ZapretMac is running";
-"status.tooltip.stopped" = "ZapretMac is stopped";
+"status.tooltip.running" = "ZapretMac 2 is running";
+"status.tooltip.stopped" = "ZapretMac 2 is stopped";
 "strategies.check" = "Check";
 "strategies.column" = "Strategy";
 "strategies.copyname" = "%@ (copy)";
@@ -206,11 +207,11 @@
 "test.title" = "Test Strategies";
 "uninstall.confirm" = "Remove";
 "uninstall.done" = "The service was removed. You can quit and delete the app.";
-"uninstall.text" = "The bypass will be stopped and the service files in /Library/Application Support/ZapretMac removed. Your lists and settings are kept.";
-"uninstall.title" = "Remove the ZapretMac service?";
+"uninstall.text" = "The bypass will be stopped and the service files in /Library/Application Support/ZapretMac2 removed. Your lists and settings are kept.";
+"uninstall.title" = "Remove the ZapretMac 2 service?";
 "update.error.check" = "The update check failed";
 "update.error.digest" = "The update checksum does not match";
-"update.error.location" = "Move ZapretMac.app out of the protected folder (for example to Applications) and run it again";
+"update.error.location" = "Move ZapretMac2.app out of the protected folder (for example to Applications) and run it again";
 "update.error.nodigest" = "The release has no checksum — update cancelled";
 "update.error.start" = "Could not start the update installation";
 "update.error.version" = "The release archive contains an unexpected app version";

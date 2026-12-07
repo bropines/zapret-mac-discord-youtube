@@ -44,8 +44,8 @@ jobs:
         run: bash ./macos/build.sh
       - name: Verify architectures
         run: |
-          lipo -archs build/macos/ZapretMac.app/Contents/MacOS/ZapretMac
-          lipo -archs build/macos/ZapretMac.app/Contents/Resources/Payload/bin/utunws
+          lipo -archs build/macos/ZapretMac2.app/Contents/MacOS/ZapretMac2
+          lipo -archs build/macos/ZapretMac2.app/Contents/Resources/Payload/bin/utunws2
       # Прогоняет каждую стратегию через собранный движок (--intercept=0:
       # разбор параметров, загрузка списков и выполнение Lua без перехвата
       # трафика) и через фильтр пользовательских стратегий. Root не нужен.
@@ -53,6 +53,6 @@ jobs:
         run: bash ./macos/tools/check-strategies.sh
       - uses: actions/upload-artifact@v5
         with:
-          name: ZapretMac-macOS-universal
-          path: dist/ZapretMac-macOS-universal.zip
+          name: ZapretMac2-macOS-universal
+          path: dist/ZapretMac2-macOS-universal.zip
           if-no-files-found: error

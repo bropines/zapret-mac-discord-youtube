@@ -59,7 +59,7 @@ ORIGINAL_RUNNING=0
 INSTALLED=0
 CANCELLED=0
 
-if /usr/bin/pgrep -x utunws >/dev/null 2>&1; then ORIGINAL_RUNNING=1; fi
+if /usr/bin/pgrep -x utunws2 >/dev/null 2>&1; then ORIGINAL_RUNNING=1; fi
 
 # Состояние пользователя меняется только от его имени (root не пишет в DATA_ROOT).
 write_user_state() {
@@ -227,8 +227,8 @@ wait_for_engine() {
     I=0
     while [ "$I" -lt 80 ]; do
         if cancel_requested; then return 2; fi
-        NEW_PID=$(/usr/bin/pgrep -x utunws 2>/dev/null | /usr/bin/head -1)
-        if [ -n "$NEW_PID" ] && [ "$NEW_PID" != "$OLD_PID" ] && /sbin/ifconfig utun50 >/dev/null 2>&1 && /sbin/pfctl -a com.apple/zapret-macos -sr 2>/dev/null | /usr/bin/grep -q route-to; then
+        NEW_PID=$(/usr/bin/pgrep -x utunws2 2>/dev/null | /usr/bin/head -1)
+        if [ -n "$NEW_PID" ] && [ "$NEW_PID" != "$OLD_PID" ] && /sbin/ifconfig utun60 >/dev/null 2>&1 && /sbin/pfctl -a com.apple/zapret-macos2 -sr 2>/dev/null | /usr/bin/grep -q route-to; then
             return 0
         fi
         I=$((I + 1))
@@ -239,7 +239,7 @@ wait_for_engine() {
 
 start_strategy() {
     STRATEGY=$1
-    OLD_PID=$(/usr/bin/pgrep -x utunws 2>/dev/null | /usr/bin/head -1)
+    OLD_PID=$(/usr/bin/pgrep -x utunws2 2>/dev/null | /usr/bin/head -1)
     write_user_state selected-strategy "$STRATEGY" || return 1
     write_user_state ipset-mode any || return 1
     if [ "$INSTALLED" -eq 0 ]; then

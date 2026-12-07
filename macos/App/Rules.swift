@@ -115,7 +115,7 @@ struct RuleSet: Equatable {
     var entries: [String] = []
 }
 
-/// Reads and writes the user rule files inside `~/Library/Application Support/ZapretMac/lists`.
+/// Reads and writes the user rule files inside `~/Library/Application Support/ZapretMac2/lists`.
 /// The bypass list also carries a managed block with the domains of enabled app presets; it is invisible to
 /// `load` and rewritten by every `save`.
 final class RulesStore {

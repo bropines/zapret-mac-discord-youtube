@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let privilegedLock = NSLock()
     private var statusItem: NSStatusItem!
     private var statusLineItem = NSMenuItem()
+    private var legacyItem = NSMenuItem()
     private var startStopItem = NSMenuItem()
     private var testItem = NSMenuItem()
     private var versionItem = NSMenuItem()
@@ -106,9 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var userStrategies: [UserStrategy] = []
     private var statusIconName = ""
 
-    private let releaseAssetName = "ZapretMac-macOS-universal.zip"
-    private let serviceBase = URL(fileURLWithPath: "/Library/Application Support/ZapretMac", isDirectory: true)
-    private let daemonPlist = "/Library/LaunchDaemons/io.github.flowseal.zapretmac.plist"
+    private let releaseAssetName = "ZapretMac2-macOS-universal.zip"
+    private let serviceBase = URL(fileURLWithPath: "/Library/Application Support/ZapretMac2", isDirectory: true)
+    private let daemonPlist = "/Library/LaunchDaemons/io.github.flowseal.zapretmac2.plist"
 
     /// GitHub "owner/repo" to look for app updates. Empty (the default in this fork) disables update checks,
     /// so a stock release can never silently replace a customised build.
@@ -131,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var dataRoot: URL {
-        homeDirectory.appendingPathComponent("Library/Application Support/ZapretMac", isDirectory: true)
+        homeDirectory.appendingPathComponent("Library/Application Support/ZapretMac2", isDirectory: true)
     }
 
     private var listsDirectory: URL {
@@ -251,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Text fields in the rules window need a standard Edit menu for ⌘C/⌘V/⌘A to work in an accessory app.
+    /// Text fields in the rules window need a standard Edit menu for âC/âV/âA to work in an accessory app.
     private func installMainMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
@@ -335,6 +336,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         statusLineItem.isEnabled = false
         menu.addItem(statusLineItem)
+        legacyItem.isEnabled = false
+        legacyItem.isHidden = true
+        menu.addItem(legacyItem)
         startStopItem = addItem(L("menu.start"), action: #selector(toggleService))
         startStopItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(.separator())
@@ -418,12 +422,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusItem.button?.image = statusImage(named: iconName)
         }
         statusItem.button?.toolTip = running ? L("status.tooltip.running") : L("status.tooltip.stopped")
-        let line = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: running ? NSColor.systemGreen : NSColor.systemGray])
+        let line = NSMutableAttributedString(string: "â ", attributes: [.foregroundColor: running ? NSColor.systemGreen : NSColor.systemGray])
         line.append(NSAttributedString(
             string: running ? L("status.running", strategyName, selectedIPSet) : L("status.stopped"),
             attributes: [.foregroundColor: NSColor.labelColor]
         ))
         statusLineItem.attributedTitle = line
+        let legacy = legacyServicePresent()
+        legacyItem.isHidden = !legacy
+        if legacy {
+            let warning = NSMutableAttributedString(string: "⚠ ", attributes: [.foregroundColor: NSColor.systemOrange])
+            warning.append(NSAttributedString(string: L("legacy.warning"), attributes: [.foregroundColor: NSColor.labelColor]))
+            legacyItem.attributedTitle = warning
+        }
 
         startStopItem.title = running ? L("menu.stop") : L("menu.start")
         startStopItem.isEnabled = !working
@@ -495,8 +506,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return image
     }
 
-    /// Looks for `utunws` in the process table without spawning anything (it is called every 2 seconds).
-    private func isRunning() -> Bool {
+    private func isRunning() -> Bool { processRunning(named: "utunws2") }
+
+    /// True while the engine of ZapretMac 1.x runs next to us. Its LaunchDaemon, pf anchor and utun
+    /// are all different from ours, so neither installation breaks the other, but both wrap the same
+    /// traffic and pf takes the first quick rule: child anchors of com.apple are walked in alphabetical
+    /// order, so "zapret-macos" wins over "zapret-macos2" and the connections go to the other engine.
+    private func legacyServicePresent() -> Bool { processRunning(named: "utunws") }
+
+    /// Looks for a process name in the process table without spawning anything (it is called every 2 seconds).
+    private func processRunning(named name: String) -> Bool {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return false }
@@ -506,7 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for index in 0..<(size / MemoryLayout<kinfo_proc>.stride) {
             let comm = processes[index].kp_proc.p_comm
             let matches = withUnsafeBytes(of: comm) { raw in
-                String(cString: raw.bindMemory(to: CChar.self).baseAddress!) == "utunws"
+                String(cString: raw.bindMemory(to: CChar.self).baseAddress!) == name
             }
             if matches { return true }
         }
@@ -645,7 +664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let size = serviceLogSize()
         try? handle.seek(toOffset: size >= offset ? offset : 0)
         guard let data = try? handle.readToEnd(), let text = String(data: data, encoding: .utf8) else { return nil }
-        return text.split(whereSeparator: \.isNewline).last { $0.contains("отклонена") || $0.contains("отклонил") }.map(String.init)
+        return text.split(whereSeparator: \.isNewline).last { $0.contains("Ð¾ÑÐºÐ»Ð¾Ð½ÐµÐ½Ð°") || $0.contains("Ð¾ÑÐºÐ»Ð¾Ð½Ð¸Ð»") }.map(String.init)
     }
 
     private func saveStrategy(_ strategy: UserStrategy, activate: Bool, done: @escaping (UserStrategy?, String?) -> Void) {
@@ -1004,9 +1023,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor]
         credits.append(NSAttributedString(string: L("about.credits") + "\n", attributes: body))
         for (title, link) in [
-            ("zapret — bol-van", "https://github.com/bol-van/zapret"),
-            ("zapret-discord-youtube — Flowseal", "https://github.com/Flowseal/zapret-discord-youtube"),
-            ("zapret-mac-discord-youtube — Flowseal", "https://github.com/Flowseal/zapret-mac-discord-youtube")
+            ("zapret â bol-van", "https://github.com/bol-van/zapret"),
+            ("zapret-discord-youtube â Flowseal", "https://github.com/Flowseal/zapret-discord-youtube"),
+            ("zapret-mac-discord-youtube â Flowseal", "https://github.com/Flowseal/zapret-mac-discord-youtube")
         ] {
             credits.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: link)!]))
         }
@@ -1017,7 +1036,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Version and updates
 
     private var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "â"
     }
 
     private var versionTitle: String {
@@ -1090,7 +1109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshMenu()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let source = self.fileManager.temporaryDirectory.appendingPathComponent("ZapretMac-\(UUID().uuidString).zip")
+            let source = self.fileManager.temporaryDirectory.appendingPathComponent("ZapretMac2-\(UUID().uuidString).zip")
             do {
                 let arguments = ["-fL", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "5", "-A", "zapret-mac", "-o", source.path, asset.downloadURL.absoluteString]
                 do {
@@ -1116,7 +1135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func prepareAndLaunchUpdate(source: URL, release: GitHubRelease, asset: GitHubReleaseAsset, target: URL) throws {
-        let workRoot = fileManager.temporaryDirectory.appendingPathComponent("ZapretMac-Update-\(UUID().uuidString)", isDirectory: true)
+        let workRoot = fileManager.temporaryDirectory.appendingPathComponent("ZapretMac2-Update-\(UUID().uuidString)", isDirectory: true)
         let archive = workRoot.appendingPathComponent(releaseAssetName)
         let extracted = workRoot.appendingPathComponent("extracted", isDirectory: true)
         do {
@@ -1124,7 +1143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try fileManager.moveItem(at: source, to: archive)
             try verifyDigest(of: archive, expected: asset.digest)
             try runProcess("/usr/bin/ditto", arguments: ["-x", "-k", archive.path, extracted.path])
-            let app = extracted.appendingPathComponent("ZapretMac.app", isDirectory: true)
+            let app = extracted.appendingPathComponent("ZapretMac2.app", isDirectory: true)
             try verifyUpdate(app, version: release.tagName)
             let arguments = [
                 app.path, target.path, String(ProcessInfo.processInfo.processIdentifier), workRoot.path,
@@ -1165,7 +1184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             throw NSError(domain: "ZapretMac.Update", code: 4, userInfo: [NSLocalizedDescriptionKey: L("update.error.version")])
         }
         try runProcess("/usr/bin/codesign", arguments: ["--verify", "--deep", "--strict", app.path])
-        let executable = app.appendingPathComponent("Contents/MacOS/ZapretMac")
+        let executable = app.appendingPathComponent("Contents/MacOS/ZapretMac2")
         // Two separate calls: lipo on macOS 27 rejects several architectures in one -verify_arch.
         try runProcess("/usr/bin/lipo", arguments: [executable.path, "-verify_arch", "x86_64"])
         try runProcess("/usr/bin/lipo", arguments: [executable.path, "-verify_arch", "arm64"])
@@ -1209,7 +1228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         // With confirmation on, the Touch ID sheet is the confirmation; the menu item itself turns
-        // into "Остановить — …" once the test is running.
+        // into "ÐÑÑÐ°Ð½Ð¾Ð²Ð¸ÑÑ â â¦" once the test is running.
         if !gate.isEnabled {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
@@ -1254,7 +1273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             let best = text.split(whereSeparator: \.isNewline)
-                .first { $0.hasPrefix("Лучшая:") }
+                .first { $0.hasPrefix("ÐÑÑÑÐ°Ñ:") }
                 .map(String.init) ?? L("test.done")
             self.refreshMenu()
             // the ranked list is more useful than the raw report; the report is one button away

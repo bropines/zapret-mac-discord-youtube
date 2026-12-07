@@ -1,6 +1,6 @@
 #!/bin/sh
 # Основной процесс LaunchDaemon: run.sh DATA_ROOT
-# Запускает движок utunws, настраивает pf и следит за сменой маршрута по умолчанию.
+# Запускает движок utunws2, настраивает pf и следит за сменой маршрута по умолчанию.
 
 # --- zm-bootstrap: идентичный блок во всех входных скриптах (проверка до подключения lib.sh) ---
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -59,6 +59,13 @@ if ! USER_UID=$(zm_stat_owner "$DATA_ROOT" 2>/dev/null); then
 fi
 zm_validate_data_root "$DATA_ROOT" "$USER_UID" || exit 1
 
+# Служба 1.x, если она работает рядом, перехватывает тот же трафик раньше нас. Мы не
+# трогаем её файлы и не убиваем её процессы: только сообщаем в журнал, иначе отказ был
+# бы невидим для пользователя.
+if zm_legacy_active; then
+    zm_err "$ZM_LEGACY_HINT"
+fi
+
 if [ -s "$KEEPINIT_FILE" ]; then
     /usr/sbin/sysctl -w net.inet.tcp.keepinit=7000 >/dev/null
 fi
@@ -70,13 +77,13 @@ cleanup() {
     if [ -n "$ENGINE_PID" ]; then kill "$ENGINE_PID" >/dev/null 2>&1 || true; fi
     if [ -n "$WATCHDOG_PID" ]; then wait "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
     if [ -n "$ENGINE_PID" ]; then wait "$ENGINE_PID" >/dev/null 2>&1 || true; fi
-    /bin/rm -f /var/run/zapret-macos.ytws-options /var/run/zapret-macos.ytws-profile
+    /bin/rm -f /var/run/zapret-macos2.ytws-options /var/run/zapret-macos2.ytws-profile
     zm_release_pf_token
 }
 
 trap cleanup EXIT INT TERM HUP
 zm_clear_intercept
-/usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
+/usr/bin/pkill -9 -x utunws2 >/dev/null 2>&1 || true
 
 PHYSICAL_IFACE=$(/sbin/route -n get default | /usr/bin/awk '/interface:/{print $2; exit}')
 GATEWAY=$(/sbin/route -n get default | /usr/bin/awk '/gateway:/{print $2; exit}')
@@ -89,13 +96,13 @@ case "$GATEWAY_MAC" in
 esac
 
 GATEWAY6_MAC=
-if /sbin/route -n get -inet6 default >/var/run/zapret-macos.route6 2>/dev/null; then
-    GATEWAY6=$(/usr/bin/awk '/gateway:/{print $2; exit}' /var/run/zapret-macos.route6)
+if /sbin/route -n get -inet6 default >/var/run/zapret-macos2.route6 2>/dev/null; then
+    GATEWAY6=$(/usr/bin/awk '/gateway:/{print $2; exit}' /var/run/zapret-macos2.route6)
     if [ -n "$GATEWAY6" ]; then
         GATEWAY6_MAC=$(/usr/sbin/ndp -n "$GATEWAY6" 2>/dev/null | /usr/bin/awk '/ at |%/{for(i=1;i<=NF;i++) if($i ~ /^([0-9a-f]{1,2}:){5}[0-9a-f]{1,2}$/){print $i; exit}}')
     fi
 fi
-/bin/rm -f /var/run/zapret-macos.route6
+/bin/rm -f /var/run/zapret-macos2.route6
 
 # Состояние выбирается пользователем: читаем его от имени пользователя, не как root.
 STRATEGY=$(zm_read_user_state "$DATA_ROOT" "$USER_UID" selected-strategy)
@@ -103,7 +110,7 @@ USER_STRATEGY=0
 if zm_user_strategy_id_ok "$STRATEGY"; then
     # Пользовательская стратегия: файл читается от имени пользователя и целиком проходит
     # через allowlist (strategy-options.tsv); в движок попадает только очищенный шаблон.
-    STRATEGY_TEMPLATE=/var/run/zapret-macos.strategy
+    STRATEGY_TEMPLATE=/var/run/zapret-macos2.strategy
     if zm_validate_strategy_file "$DATA_ROOT" "$USER_UID" "$STRATEGY" >"$STRATEGY_TEMPLATE"; then
         USER_STRATEGY=1
     else
@@ -146,8 +153,8 @@ esac
 # Движок zapret2 читает стратегию из файла конфигурации: подставляем пути и
 # вставки YouTube WS. Вставки идут отдельными файлами, потому что sed в BSD не умеет
 # многострочную замену; пустой режим просто удаляет строку-метку.
-YTWS_OPTIONS_FILE=/var/run/zapret-macos.ytws-options
-YTWS_PROFILE_FILE=/var/run/zapret-macos.ytws-profile
+YTWS_OPTIONS_FILE=/var/run/zapret-macos2.ytws-options
+YTWS_PROFILE_FILE=/var/run/zapret-macos2.ytws-profile
 zm_ytws_options "$YTWS_MODE" >"$YTWS_OPTIONS_FILE"
 zm_ytws_profile "$YTWS_MODE" >"$YTWS_PROFILE_FILE"
 
@@ -157,10 +164,10 @@ render_conf() {
         -e "/^@YTWS_PROFILE@\$/r $YTWS_PROFILE_FILE" -e "/^@YTWS_PROFILE@\$/d" \
         "$1" | /usr/bin/sed \
         -e "s|@BASE@|$BASE|g" -e "s|@LISTS@|$RUNTIME_LISTS|g" \
-        -e "s|@LUA@|$ZM_LUA_DIR|g" -e "s|@IPSET@|$IPSET|g" > /var/run/zapret-macos.conf
+        -e "s|@LUA@|$ZM_LUA_DIR|g" -e "s|@IPSET@|$IPSET|g" > /var/run/zapret-macos2.conf
 }
 render_conf "$STRATEGY_TEMPLATE"
-if [ "$USER_STRATEGY" -eq 1 ] && ! zm_engine_dry_run /var/run/zapret-macos.conf; then
+if [ "$USER_STRATEGY" -eq 1 ] && ! zm_engine_dry_run /var/run/zapret-macos2.conf; then
     # Движок отверг параметры, которые прошли фильтр: не уходим в цикл перезапусков.
     zm_err "Движок отклонил пользовательскую стратегию $STRATEGY, используется general-simple-fake"
     STRATEGY=general-simple-fake
@@ -170,19 +177,19 @@ fi
 export ZAPRET_IFACE="$PHYSICAL_IFACE"
 export ZAPRET_GATEWAY_MAC="$GATEWAY_MAC"
 export ZAPRET_GATEWAY6_MAC="$GATEWAY6_MAC"
-export ZAPRET_UTUN_UNIT=51
+export ZAPRET_UTUN_UNIT=61
 # lua/blobs.lua берёт файлы фейков из $EXEDIR, который движок сам выставляет в каталог
 # своего бинарника ($BASE/bin) — там же лежат и .bin, так что настраивать нечего.
-"$BASE/bin/utunws" @/var/run/zapret-macos.conf >>"$BASE/engine.log" 2>&1 &
+"$BASE/bin/utunws2" @/var/run/zapret-macos2.conf >>"$BASE/engine.log" 2>&1 &
 ENGINE_PID=$!
 
 I=0
-while ! /sbin/ifconfig utun50 >/dev/null 2>&1; do
+while ! /sbin/ifconfig utun60 >/dev/null 2>&1; do
     I=$((I + 1))
     if ! kill -0 "$ENGINE_PID" 2>/dev/null || [ "$I" -gt 100 ]; then exit 1; fi
     sleep 0.1
 done
-/sbin/ifconfig utun50 10.77.0.1 10.77.0.2 netmask 255.255.255.255 up
+/sbin/ifconfig utun60 10.77.1.1 10.77.1.2 netmask 255.255.255.255 up
 "$BASE/watchdog.sh" $$ "$ENGINE_PID" &
 WATCHDOG_PID=$!
 
