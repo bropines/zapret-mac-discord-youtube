@@ -33,6 +33,12 @@ set -u
 # возврат net.inet.tcp.keepinit, остановка движка.
 zm_stop_service
 
+# Блок в /etc/hosts служба не создаёт сама, но оставлять его после удаления нельзя:
+# имена продолжали бы указывать на чужие узлы, когда приложения уже нет.
+if [ -f "$SELF_DIR/update-hosts.sh" ]; then
+    /bin/sh "$SELF_DIR/update-hosts.sh" remove || zm_err 'Не удалось снять блок в /etc/hosts'
+fi
+
 STATUS=0
 /bin/rm -f "$ZM_PLIST" || STATUS=1
 /bin/rm -rf "$ZM_BASE" || STATUS=1

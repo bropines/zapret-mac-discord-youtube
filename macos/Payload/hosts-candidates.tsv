@@ -1,0 +1,22 @@
+# Таблица адресов для файла /etc/hosts.
+#
+# Нужна там, где блокировка адресная: пакет на «родной» адрес сервиса не доходит
+# вообще — ни с SNI, ни без него, — и десинхронизация TLS не помогает, потому что
+# рвать нечего. Cloudflare и Fastly отдают контент своих клиентов с любого своего
+# узла по имени из SNI, поэтому тот же сайт открывается через адрес соседа.
+#
+# Формат: GROUP<TAB>HOSTS (через пробел)<TAB>IPS (через пробел).
+# Адреса — кандидаты: перед записью приложение проверяет каждый настоящим
+# TLS-запросом и берёт только ответившие (не более трёх на имя). Эти адреса чужие
+# и могут перестать отвечать — тогда проверка их отбросит, а не сломает связь.
+#
+# Служба не доверяет этому файлу на слово только в одну сторону: записать в
+# /etc/hosts можно лишь пару «имя — адрес», которая есть в этой таблице.
+#
+# cloudflare — узлы Cloudflare из сборки Windows (.service/hosts у Flowseal);
+# проверено, что каждый из них отдаёт и x.com, и discord.com.
+# fastly — узлы Fastly, на которых живёт twimg.com.
+x	x.com www.x.com twitter.com www.twitter.com api.x.com api.twitter.com upload.twitter.com help.x.com	162.159.136.232 162.159.137.232 162.159.138.232 162.159.135.232 162.159.128.233 162.159.130.234
+x-media	pbs.twimg.com abs.twimg.com abs-0.twimg.com video.twimg.com ton.twimg.com	146.75.120.159 151.101.0.159 151.101.64.159 151.101.128.159 151.101.192.159 151.101.204.159 199.232.176.159
+discord	discord.com updates.discord.com cdn.discordapp.com media.discordapp.net images-ext-1.discordapp.net images-ext-2.discordapp.net	162.159.136.232 162.159.137.232 162.159.138.232 162.159.135.232 162.159.128.233
+telegram	telegram.org t.me telegram.me telesco.pe cdn.telesco.pe core.telegram.org web.telegram.org api.telegram.org desktop.telegram.org macos.telegram.org	149.154.167.220

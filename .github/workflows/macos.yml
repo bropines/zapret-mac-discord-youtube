@@ -27,6 +27,21 @@ jobs:
           cut -f1 macos/Payload/strategies.tsv | sort > /tmp/ids
           ls macos/Payload/strategies | sed 's/\.conf\.in$//' | sort > /tmp/files
           diff /tmp/ids /tmp/files
+      - name: hosts-candidates.tsv is well formed and localized
+        run: |
+          awk -F'\t' '
+            /^#/ || /^[[:space:]]*$/ { next }
+            NF != 3 { printf "line %d: expected 3 fields\n", NR; bad = 1; next }
+            $2 == "" || $3 == "" { printf "line %d: empty hosts or addresses\n", NR; bad = 1 }
+            { print $1 }
+            END { if (bad) exit 1 }
+          ' macos/Payload/hosts-candidates.tsv > /tmp/groups
+          while read -r id; do
+            grep -q "^\"hosts.group.$id\"" macos/Resources/ru.lproj/Localizable.strings \
+              || { echo "no ru name for group $id"; exit 1; }
+            grep -q "^\"hosts.group.$id\"" macos/Resources/en.lproj/Localizable.strings \
+              || { echo "no en name for group $id"; exit 1; }
+          done < /tmp/groups
       - name: Localizations have the same keys
         run: |
           grep -o '^"[^"]*"' macos/Resources/ru.lproj/Localizable.strings | sort > /tmp/ru

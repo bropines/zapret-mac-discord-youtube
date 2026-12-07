@@ -49,7 +49,7 @@ fi
 
 # Полезная нагрузка должна быть полной и не содержать символических ссылок
 # (иначе root-копия могла бы указывать на пользовательские файлы).
-for NEEDED in lib.sh install.sh run.sh stop.sh restart.sh watchdog.sh reload-lists.sh uninstall.sh test-strategies.sh update-app.sh io.github.flowseal.zapretmac2.plist.in strategies.tsv strategy-options.tsv ipset-none.txt bin/utunws2 lua/blobs.lua lua/zapret-lib.lua lua/zapret-antidpi.lua lua/wssize-compensate.lua lua/wssize-retry.lua lua/quic-upgrade.lua; do
+for NEEDED in lib.sh install.sh run.sh stop.sh restart.sh watchdog.sh reload-lists.sh uninstall.sh test-strategies.sh update-app.sh update-hosts.sh hosts-candidates.tsv io.github.flowseal.zapretmac2.plist.in strategies.tsv strategy-options.tsv ipset-none.txt bin/utunws2 lua/blobs.lua lua/zapret-lib.lua lua/zapret-antidpi.lua lua/wssize-compensate.lua lua/wssize-retry.lua lua/quic-upgrade.lua; do
     if [ ! -f "$SELF_DIR/$NEEDED" ]; then
         zm_err "Пакет ZapretMac неполон, не найден файл: $NEEDED"
         exit 1
@@ -76,7 +76,7 @@ fi
 # rsync -p переносит права корня источника (временный каталог — 0700), а движок после сброса прав
 # должен заходить в этот каталог: он обязан быть доступен всем на чтение и обход.
 /bin/chmod 755 "$DEST"
-/bin/chmod 755 "$DEST/install.sh" "$DEST/run.sh" "$DEST/restart.sh" "$DEST/stop.sh" "$DEST/test-strategies.sh" "$DEST/update-app.sh" "$DEST/watchdog.sh" "$DEST/reload-lists.sh" "$DEST/uninstall.sh" "$DEST/lib.sh" "$DEST/bin/utunws2"
+/bin/chmod 755 "$DEST/install.sh" "$DEST/run.sh" "$DEST/restart.sh" "$DEST/stop.sh" "$DEST/test-strategies.sh" "$DEST/update-app.sh" "$DEST/update-hosts.sh" "$DEST/watchdog.sh" "$DEST/reload-lists.sh" "$DEST/uninstall.sh" "$DEST/lib.sh" "$DEST/bin/utunws2"
 # Движок (ядро zapret2) читает Lua-скрипты и файлы фейков уже после сброса прав,
 # поэтому каталоги обязаны быть доступны на обход, а файлы — на чтение всем.
 /bin/chmod 755 "$DEST/bin" "$DEST/lua" "$DEST/strategies"

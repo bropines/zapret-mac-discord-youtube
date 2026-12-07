@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var rulesItem = NSMenuItem()
     private var quickAddItem = NSMenuItem()
     private var updateListsItem = NSMenuItem()
+    private var hostsItem = NSMenuItem()
     private var strategyRoot = NSMenuItem()
     private var ipsetRoot = NSMenuItem()
     private var ytwsRoot = NSMenuItem()
@@ -100,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var strategiesWindow: StrategiesWindowController?
     private var presetsWindow: PresetsWindowController?
     private var resultsWindow: TestResultsWindowController?
+    private var hostsWindow: HostsWindowController?
     private var resultsItem = NSMenuItem()
     private var presetsItem = NSMenuItem()
     private var strategiesItem = NSMenuItem()
@@ -388,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rulesItem = addItem(L("menu.rules"), action: #selector(openRules))
         quickAddItem = addItem(L("menu.quickadd"), action: #selector(quickAddRule))
         updateListsItem = addItem(L("menu.updatelists"), action: #selector(updateListsOnline))
+        hostsItem = addItem(L("menu.hosts"), action: #selector(openHosts))
         _ = addItem(L("menu.openlists"), action: #selector(openLists))
         menu.addItem(.separator())
 
@@ -482,6 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quickAddItem.isEnabled = !working
         updateListsItem.title = updatingLists ? L("menu.updatelists.busy") : L("menu.updatelists")
         updateListsItem.isEnabled = !working
+        hostsItem.isEnabled = !working
         confirmationItem.state = gate.isEnabled ? .on : .off
         confirmationItem.isEnabled = !gate.isPrompting
         loginItem.isEnabled = !working
@@ -811,6 +815,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+
+    /// "Файл hosts…": for services blocked by address, where the engine has nothing to work with.
+    /// The window checks the candidate addresses and shows the exact text; this side only takes
+    /// what the user confirmed there and hands it to the service, which checks it once more.
+    @objc private func openHosts() {
+        if let window = hostsWindow {
+            window.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let table = payloadURL.appendingPathComponent("hosts-candidates.tsv")
+        guard let groups = try? Hosts.groups(from: table), !groups.isEmpty else {
+            showError(L("hosts.error.table"))
+            return
+        }
+        let controller = HostsWindowController(groups: groups)
+        controller.onApply = { [weak self] block, done in
+            self?.applyHostsBlock(block, done: done)
+        }
+        controller.onRemove = { [weak self] done in
+            self?.removeHostsBlock(done: done)
+        }
+        controller.onClose = { [weak self] in
+            self?.hostsWindow = nil
+            self?.restoreAccessoryPolicyIfIdle()
+        }
+        hostsWindow = controller
+        NSApp.setActivationPolicy(.regular)
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// The confirmed text goes into the user's own file; root reads it from there (never from a
+    /// path the app passes) and refuses anything that is not a pair from the shipped table.
+    private func applyHostsBlock(_ block: String, done: @escaping (String?) -> Void) {
+        let pending = dataRoot.appendingPathComponent("hosts-pending.txt")
+        do {
+            try block.write(to: pending, atomically: true, encoding: .utf8)
+        } catch {
+            showError(error.localizedDescription)
+            done(nil)
+            return
+        }
+        gate.confirm(L("reason.hosts"), otherwise: {
+            try? FileManager.default.removeItem(at: pending)
+            done(nil)
+        }) { [weak self] in
+            guard let self else { return }
+            self.runPrivileged(script: "update-hosts.sh",
+                               arguments: ["apply", self.dataRoot.path, String(getuid())],
+                               prompt: L("reason.hosts")) { result in
+                try? FileManager.default.removeItem(at: pending)
+                if case .success = result { done(L("hosts.done")) } else { done(nil) }
+            }
+        }
+    }
+
+    private func removeHostsBlock(done: @escaping (String?) -> Void) {
+        gate.confirm(L("reason.hosts.remove"), otherwise: { done(nil) }) { [weak self] in
+            self?.runPrivileged(script: "update-hosts.sh",
+                                arguments: ["remove"],
+                                prompt: L("reason.hosts.remove")) { result in
+                if case .success = result { done(L("hosts.removed")) } else { done(nil) }
+            }
+        }
+    }
     /// Switching to a strategy picked in the results window: same path as the tray menu, so one
     /// confirmation covers writing the choice and restarting a running service.
     private func applyStrategyFromResults(_ id: String, done: @escaping (String?) -> Void) {
