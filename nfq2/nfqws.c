@@ -662,6 +662,12 @@ static int utun_main(void)
 			goto exiterr;
 		}
 		DLOG_CONDUP("utun interface: %s\n", ifname);
+		{
+			int rcv = 0;
+			socklen_t rl = sizeof(rcv);
+			if (!getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, &rl))
+				DLOG_CONDUP("utun receive buffer: %d bytes\n", rcv);
+		}
 	}
 
 	DLOG_CONDUP("initializing BPF sender\n");
