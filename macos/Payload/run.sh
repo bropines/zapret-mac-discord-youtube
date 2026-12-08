@@ -78,6 +78,7 @@ cleanup() {
     if [ -n "$WATCHDOG_PID" ]; then wait "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
     if [ -n "$ENGINE_PID" ]; then wait "$ENGINE_PID" >/dev/null 2>&1 || true; fi
     /bin/rm -f /var/run/zapret-macos2.ytws-options /var/run/zapret-macos2.ytws-profile
+    /bin/rm -f /var/run/zapret-macos2.blocked-nets /var/run/zapret-macos2.blocked-nets.raw
     zm_release_pf_token
 }
 
@@ -205,7 +206,20 @@ case "$PF_TCP_STATE" in
     *) PF_TCP_STATE=keep ;;
 esac
 
-zm_render_pf_rules "$PROXY_ROOT" "$PF_TCP_STATE" | /sbin/pfctl -a "$ANCHOR" -f -
+# Сети, к которым путь закрывается (кэш провайдера, см. zm_render_blocked_nets).
+# Файл пользователя читается от его имени и копируется к себе: root не отдаёт
+# пользовательский путь напрямую в правила.
+BLOCKED_NETS=/var/run/zapret-macos2.blocked-nets
+/bin/rm -f "$BLOCKED_NETS"
+if zm_read_user_file "$USER_UID" "$DATA_ROOT/blocked-nets" 4096 2>/dev/null > "$BLOCKED_NETS.raw"; then
+    zm_blocked_nets_filter < "$BLOCKED_NETS.raw" > "$BLOCKED_NETS"
+    if [ -s "$BLOCKED_NETS" ]; then
+        zm_err "pf: закрыт путь к сетям: $(/usr/bin/tr '\n' ' ' < "$BLOCKED_NETS")"
+    fi
+fi
+/bin/rm -f "$BLOCKED_NETS.raw"
+
+zm_render_pf_rules "$PROXY_ROOT" "$PF_TCP_STATE" "$BLOCKED_NETS" | /sbin/pfctl -a "$ANCHOR" -f -
 
 while kill -0 "$ENGINE_PID" 2>/dev/null; do
     sleep 2
