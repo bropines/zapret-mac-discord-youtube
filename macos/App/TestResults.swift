@@ -40,6 +40,9 @@ enum TestResults {
         let maxScore: Int
         let tls13: Bool
         let cancelled: Bool
+        /// True when a later run exists in the file but left no rows: it was stopped before any
+        /// strategy finished. The window says so, otherwise the numbers look like the latest ones.
+        let supersededByAborted: Bool
         /// The YouTube WS mode the run was made with. With wssize on, the response is segmented
         /// differently and the redirector.googlevideo.com check stops meaning anything — the
         /// Windows build warns about the same thing, so the window says it too.
@@ -69,11 +72,25 @@ enum TestResults {
         var youTubeWS = ""
         var rows: [TestResultRow] = []
         var sawHeader = false
+        // The newest run with rows in it, and whether anything came after it. A run stopped before
+        // the first strategy finished writes a header and nothing else; showing that as "the last
+        // run" would hide a perfectly good earlier one, which is what it used to do.
+        var complete: (Date?, Int, Int, Bool, Bool, String, [TestResultRow])?
+        var abortedAfterComplete = false
+        func closeBlock() {
+            guard sawHeader else { return }
+            if rows.isEmpty {
+                if complete != nil { abortedAfterComplete = true }
+            } else {
+                complete = (date, hosts, maxScore, tls13, cancelled, youTubeWS, rows)
+                abortedAfterComplete = false
+            }
+        }
         for line in text.components(separatedBy: "\n") {
             let fields = line.components(separatedBy: "\t")
             if fields.first == "#run" {
-                // a new header starts a new run: keep only the most recent one
                 guard fields.count >= 6 else { continue }
+                closeBlock()
                 sawHeader = true
                 rows.removeAll()
                 date = Self.date(fields[1])
@@ -99,6 +116,10 @@ enum TestResults {
             ))
         }
         guard sawHeader else { return nil }
+        closeBlock()
+        if let complete {
+            (date, hosts, maxScore, tls13, cancelled, youTubeWS, rows) = complete
+        }
         rows.sort {
             if $0.score != $1.score { return $0.score > $1.score }
             let a = $0.tls12 + $0.tls13, b = $1.tls12 + $1.tls13
@@ -106,7 +127,7 @@ enum TestResults {
             return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
         return Run(date: date, hosts: hosts, maxScore: maxScore, tls13: tls13, cancelled: cancelled,
-                   youTubeWS: youTubeWS, rows: rows)
+                   supersededByAborted: abortedAfterComplete, youTubeWS: youTubeWS, rows: rows)
     }
 
     /// Most recent run first.

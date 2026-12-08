@@ -164,6 +164,7 @@ final class TestResultsWindowController: NSWindowController, NSWindowDelegate, N
             text += " " + L("results.header.ytws", run.youTubeWS)
         }
         if run.cancelled { text += " " + L("results.header.cancelled") }
+        if run.supersededByAborted { text += " " + L("results.header.superseded") }
         return text
     }
 

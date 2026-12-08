@@ -135,6 +135,7 @@
 "results.header.cancelled" = "Тест был остановлен, список неполный.";
 "results.header.empty" = "Результатов пока нет.";
 "results.header.notls13" = "TLS 1.3 на этих узлах недоступен.";
+"results.header.superseded" = "Последний запуск был остановлен до конца первой стратегии — показан предыдущий прогон.";
 "results.header.ytws" = "YouTube WS включён (%@): строке redirector.googlevideo.com верить нельзя, загрузку видео проверяйте вручную.";
 "results.history.count" = "Всего запусков теста: %ld. Последние:";
 "results.history.empty" = "Это первый запуск теста.";

@@ -135,6 +135,7 @@
 "results.header.cancelled" = "The test was stopped, so the list is incomplete.";
 "results.header.empty" = "No results yet.";
 "results.header.notls13" = "TLS 1.3 is unavailable on these hosts.";
+"results.header.superseded" = "The last run was stopped before the first strategy finished — this is the run before it.";
 "results.header.ytws" = "YouTube WS is on (%@): the redirector.googlevideo.com line means nothing, check video playback by hand.";
 "results.history.count" = "Test runs so far: %ld. Most recent:";
 "results.history.empty" = "This is the first test run.";
