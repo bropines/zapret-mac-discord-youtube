@@ -21,7 +21,7 @@
 - Выключите другие VPN'ы с туннелированием
 - Установите DNS отличный от стандартного (или настройте его на роутере), например на Google (8.8.8.8/8.8.4.4) или Cloudflare (1.1.1.1/1.0.0.1)
   - Более лучшим решением будет установить DNS over HTTPS через профиль. Например на Google Public DNS отсюда - https://github.com/paulmillr/encrypted-dns
-- Скачайте `ZapretMac2-macOS-universal.zip` из Assets с последнего релиза отсюда: https://github.com/bropines/zapret-mac-discord-youtube/releases
+- Скачайте `ZapretMac2.dmg` из Assets с последнего релиза отсюда: https://github.com/bropines/zapret-mac-discord-youtube/releases и перетащите приложение в «Программы». Рядом лежит `ZapretMac2-macOS-universal.zip` — то же самое архивом, его же скачивает обновление из приложения.
 - Откройте скачанный файл, в появившемся предупреждении нажмите **Done** или **OK**
   - В новых версиях macOS можно разрешить открытие приложения через контекстное меню (ПКМ по файлу) -> **Open** (**Открыть**) -> **Open** (**Открыть**). Если это не ваш случай, то воспользуйтесь инструкцией ниже
   - Зайдите в **System Settings** (**Системные настройки**) -> **Privacy & Security** (**Конфиденциальность и безопасность**) -> пролистайте вниз -> нажмите кнопку **Open Anyway** (**Подтвердить вход**)
@@ -247,7 +247,7 @@ echo no > ~/Library/Application\ Support/ZapretMac2/pf-tcp-state
 ./macos/build.sh
 ```
 
-`dist/ZapretMac2-macOS-universal.zip`.
+`dist/ZapretMac2-macOS-universal.zip` и `dist/ZapretMac2.dmg` — ровно то, что уходит в релиз.
 
 ```bash
 ./macos/build.sh debug             # ZapretMacDebug.app со своим именем и bundle id
@@ -258,7 +258,17 @@ echo no > ~/Library/Application\ Support/ZapretMac2/pf-tcp-state
 
 `check-strategies.sh` рендерит каждую встроенную стратегию так же, как это делает `run.sh`, для всех режимов YouTube WS, прогоняет её через движок (`--intercept=0`: разбор параметров, загрузка списков и выполнение Lua без перехвата трафика), а затем через фильтр пользовательских стратегий. Root не нужен.
 
-Автообновление приложения по умолчанию выключено в этом форке, чтобы релиз из другого репозитория не заменил собранную вами версию. Чтобы включить, укажите `owner/repo` в ключе `ZapretUpdateRepo` в `macos/Info.plist`.
+Приложение само проверяет обновления: при запуске и раз в час, через API релизов
+репозитория из ключа `ZapretUpdateRepo` в `macos/Info.plist` (сейчас там
+`bropines/zapret-mac-discord-youtube`). Когда вышла новая версия, нижний пункт меню
+становится кликабельным и показывает «Версия X — обновить до Y». По нажатию файл
+скачивается, сверяется по цифровому отпечатку из релиза, из него достаётся
+приложение, проверяются версия и обе архитектуры, и только потом служба подменяет
+`.app` — всё под Touch ID. Берётся `ZapretMac2.dmg`, а если его в релизе нет —
+`ZapretMac2-macOS-universal.zip`.
+
+Если собираете сами и не хотите, чтобы релиз из чужого репозитория заменил вашу
+сборку, очистите `ZapretUpdateRepo`: с пустым ключом проверка не выполняется вовсе.
 
 GitHub Actions workflow `.github/workflows/macos.yml` собирает тот же universal-архив
 

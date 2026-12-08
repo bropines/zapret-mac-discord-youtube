@@ -67,6 +67,7 @@ jobs:
 
           gh release create "${{ inputs.tag }}" \
             artifact/ZapretMac2-macOS-universal.zip \
+            artifact/ZapretMac2.dmg \
             --repo "${{ github.repository }}" \
             --target "${{ steps.find-run.outputs.run_sha }}" \
             --title "${{ inputs.tag }}" \

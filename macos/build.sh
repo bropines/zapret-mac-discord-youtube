@@ -46,5 +46,8 @@ fi
 /usr/bin/codesign --force --deep --options runtime --sign - "$APP"
 /bin/rm -f "$DIST/$NAME-macOS-universal.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$DIST/$NAME-macOS-universal.zip"
+# Образ для людей (перетащить в «Программы») и zip — его скачивает обновление из
+# приложения, в том числе версий, которые про образ ещё не знают.
+/bin/sh "$ROOT/macos/make-dmg.sh" "$APP" "$DIST/$NAME.dmg"
 /usr/bin/file "$MACOS/$NAME" "$RESOURCES/Payload/bin/utunws2"
 /usr/bin/codesign --verify --deep --strict "$APP"

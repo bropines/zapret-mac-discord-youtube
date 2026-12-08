@@ -244,6 +244,7 @@
 "uninstall.title" = "Удалить службу ZapretMac 2?";
 "update.error.check" = "Проверка обновления не пройдена";
 "update.error.digest" = "Контрольная сумма обновления не совпала";
+"update.error.image" = "В скачанном образе нет ZapretMac2.app";
 "update.error.location" = "Переместите ZapretMac2.app из защищённой папки (например, в папку Applications) и запустите снова";
 "update.error.nodigest" = "У релиза нет контрольной суммы — обновление отменено";
 "update.error.start" = "Не удалось запустить установку обновления";

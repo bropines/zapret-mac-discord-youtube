@@ -109,7 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var userStrategies: [UserStrategy] = []
     private var statusIconName = ""
 
-    private let releaseAssetName = "ZapretMac2-macOS-universal.zip"
+    /// Что брать из релиза, в порядке предпочтения: образ для людей, zip — ради версий,
+    /// которые про образ ещё не знают, и как запасной путь, если образ не выложен.
+    private let releaseAssetNames = ["ZapretMac2.dmg", "ZapretMac2-macOS-universal.zip"]
     private let serviceBase = URL(fileURLWithPath: "/Library/Application Support/ZapretMac2", isDirectory: true)
     private let daemonPlist = "/Library/LaunchDaemons/io.github.flowseal.zapretmac2.plist"
 
@@ -1139,7 +1141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                let decoded = try? JSONDecoder().decode([GitHubRelease].self, from: data),
                let latest = decoded.first {
                 completed = true
-                if latest.assets.contains(where: { $0.name == self.releaseAssetName }),
+                if latest.assets.contains(where: { self.releaseAssetNames.contains($0.name) }),
                    self.isNewer(latest.tagName, than: self.currentVersion) {
                     release = latest
                 }
@@ -1160,7 +1162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func installUpdate() {
         guard let release = availableRelease,
-              let asset = release.assets.first(where: { $0.name == releaseAssetName }),
+              let asset = releaseAssetNames.lazy.compactMap({ name in release.assets.first { $0.name == name } }).first,
               !updating else { return }
         let target = Bundle.main.bundleURL.standardizedFileURL
         guard target.pathExtension == "app",
@@ -1179,7 +1181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshMenu()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let source = self.fileManager.temporaryDirectory.appendingPathComponent("ZapretMac2-\(UUID().uuidString).zip")
+            let source = self.fileManager.temporaryDirectory.appendingPathComponent("ZapretMac2-\(UUID().uuidString)-\(asset.name)")
             do {
                 let arguments = ["-fL", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "5", "-A", "zapret-mac", "-o", source.path, asset.downloadURL.absoluteString]
                 do {
@@ -1206,13 +1208,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func prepareAndLaunchUpdate(source: URL, release: GitHubRelease, asset: GitHubReleaseAsset, target: URL) throws {
         let workRoot = fileManager.temporaryDirectory.appendingPathComponent("ZapretMac2-Update-\(UUID().uuidString)", isDirectory: true)
-        let archive = workRoot.appendingPathComponent(releaseAssetName)
+        let archive = workRoot.appendingPathComponent(asset.name)
         let extracted = workRoot.appendingPathComponent("extracted", isDirectory: true)
         do {
             try fileManager.createDirectory(at: extracted, withIntermediateDirectories: true)
             try fileManager.moveItem(at: source, to: archive)
             try verifyDigest(of: archive, expected: asset.digest)
-            try runProcess("/usr/bin/ditto", arguments: ["-x", "-k", archive.path, extracted.path])
+            if archive.pathExtension.lowercased() == "dmg" {
+                try unpackDiskImage(archive, into: extracted)
+            } else {
+                try runProcess("/usr/bin/ditto", arguments: ["-x", "-k", archive.path, extracted.path])
+            }
             let app = extracted.appendingPathComponent("ZapretMac2.app", isDirectory: true)
             try verifyUpdate(app, version: release.tagName)
             let arguments = [
@@ -1258,6 +1264,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Two separate calls: lipo on macOS 27 rejects several architectures in one -verify_arch.
         try runProcess("/usr/bin/lipo", arguments: [executable.path, "-verify_arch", "x86_64"])
         try runProcess("/usr/bin/lipo", arguments: [executable.path, "-verify_arch", "arm64"])
+    }
+
+    /// Достаёт приложение из образа: монтирует только для чтения и без показа в Finder,
+    /// копирует и обязательно отцепляет — иначе смонтированный том останется висеть.
+    private func unpackDiskImage(_ image: URL, into directory: URL) throws {
+        let mount = directory.deletingLastPathComponent().appendingPathComponent("mount", isDirectory: true)
+        try fileManager.createDirectory(at: mount, withIntermediateDirectories: true)
+        try runProcess("/usr/bin/hdiutil", arguments: [
+            "attach", image.path, "-nobrowse", "-readonly", "-noverify", "-mountpoint", mount.path
+        ])
+        defer { try? runProcess("/usr/bin/hdiutil", arguments: ["detach", mount.path, "-force"]) }
+        let app = mount.appendingPathComponent("ZapretMac2.app", isDirectory: true)
+        guard fileManager.fileExists(atPath: app.path) else {
+            throw NSError(domain: "ZapretMac.Update", code: 6,
+                          userInfo: [NSLocalizedDescriptionKey: L("update.error.image")])
+        }
+        try runProcess("/usr/bin/ditto", arguments: [app.path, directory.appendingPathComponent("ZapretMac2.app").path])
     }
 
     private func runProcess(_ path: String, arguments: [String]) throws {

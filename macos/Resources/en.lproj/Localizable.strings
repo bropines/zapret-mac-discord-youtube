@@ -244,6 +244,7 @@
 "uninstall.title" = "Remove the ZapretMac 2 service?";
 "update.error.check" = "The update check failed";
 "update.error.digest" = "The update checksum does not match";
+"update.error.image" = "The downloaded disk image has no ZapretMac2.app";
 "update.error.location" = "Move ZapretMac2.app out of the protected folder (for example to Applications) and run it again";
 "update.error.nodigest" = "The release has no checksum — update cancelled";
 "update.error.start" = "Could not start the update installation";

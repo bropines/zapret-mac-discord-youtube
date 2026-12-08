@@ -69,5 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: ZapretMac2-macOS-universal
-          path: dist/ZapretMac2-macOS-universal.zip
+          path: |
+            dist/ZapretMac2-macOS-universal.zip
+            dist/ZapretMac2.dmg
           if-no-files-found: error
