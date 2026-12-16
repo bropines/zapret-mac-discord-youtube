@@ -205,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshLoginItem() {
+        guard #available(macOS 13, *) else { return }
         switch SMAppService.mainApp.status {
         case .enabled: loginItem.state = .on
         case .requiresApproval: loginItem.state = .mixed
@@ -315,7 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             strategyItems.append(item)
         }
         if !userStrategies.isEmpty {
-            strategyMenu.addItem(.sectionHeader(title: L("strategy.group.user")))
+            strategyMenu.addItem(menuHeading(L("strategy.group.user")))
             for strategy in userStrategies {
                 add(strategy.name, id: strategy.id)
             }
@@ -324,12 +325,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for group in 0..<groupTitles.count {
             let members = strategies.filter { strategyGroup($0.id) == group }
             if members.isEmpty { continue }
-            strategyMenu.addItem(.sectionHeader(title: groupTitles[group]))
+            strategyMenu.addItem(menuHeading(groupTitles[group]))
             for strategy in members {
                 add(strategy.name, id: strategy.id)
             }
         }
         strategyRoot.submenu = strategyMenu
+    }
+
+    private func menuHeading(_ title: String) -> NSMenuItem {
+        if #available(macOS 14, *) { return .sectionHeader(title: title) }
+        let heading = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        heading.isEnabled = false
+        return heading
     }
 
     private func buildMenu() {
@@ -347,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startStopItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(.separator())
 
-        menu.addItem(.sectionHeader(title: L("menu.section.setup")))
+        menu.addItem(menuHeading(L("menu.section.setup")))
         strategyRoot = NSMenuItem(title: L("menu.strategy"), action: nil, keyEquivalent: "")
         menu.addItem(strategyRoot)
         rebuildStrategyMenu()
@@ -387,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         strategiesItem = addItem(L("menu.strategies"), action: #selector(openStrategies))
         menu.addItem(.separator())
 
-        menu.addItem(.sectionHeader(title: L("menu.section.rules")))
+        menu.addItem(menuHeading(L("menu.section.rules")))
         presetsItem = addItem(L("menu.presets"), action: #selector(openPresets))
         rulesItem = addItem(L("menu.rules"), action: #selector(openRules))
         quickAddItem = addItem(L("menu.quickadd"), action: #selector(quickAddRule))
@@ -396,13 +404,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = addItem(L("menu.openlists"), action: #selector(openLists))
         menu.addItem(.separator())
 
-        menu.addItem(.sectionHeader(title: L("menu.section.traffic")))
+        menu.addItem(menuHeading(L("menu.section.traffic")))
         rootTrafficItem = addItem(L("menu.root"), action: #selector(toggleRootTraffic))
         menu.addItem(.separator())
 
-        menu.addItem(.sectionHeader(title: L("menu.section.app")))
+        menu.addItem(menuHeading(L("menu.section.app")))
         confirmationItem = addItem(L("menu.confirm"), action: #selector(toggleConfirmation))
-        loginItem = addItem(L("menu.login"), action: #selector(toggleLaunchAtLogin))
+        if #available(macOS 13, *) {
+            loginItem = addItem(L("menu.login"), action: #selector(toggleLaunchAtLogin))
+        }
         uninstallItem = addItem(L("menu.uninstall"), action: #selector(uninstallService))
         _ = addItem(L("menu.about"), action: #selector(showAbout))
         versionItem = addItem(versionTitle, action: #selector(installUpdate))
@@ -1056,6 +1066,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Login item, uninstall, about
 
+    @available(macOS 13, *)
     @objc private func toggleLaunchAtLogin() {
         let enable = SMAppService.mainApp.status != .enabled
         gate.confirm(enable ? L("reason.login.on") : L("reason.login.off")) { [weak self] in

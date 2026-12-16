@@ -1,4 +1,4 @@
-name: Build macOS Universal
+name: Build macOS Intel and Apple Silicon
 
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
   build:
     # Не фиксируем конкретную версию: GitHub выводит из обращения старые образы
     # (macos-14 уже недоступен). Минимальная поддерживаемая система задаётся не
-    # раннером, а ключом -target ...-apple-macos14.0 в macos/build.sh.
+    # раннером, а ключом -target ...-apple-macos12.0 в macos/build.sh.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -71,5 +71,6 @@ jobs:
           name: ZapretMac2-macOS-universal
           path: |
             dist/ZapretMac2-macOS-universal.zip
-            dist/ZapretMac2.dmg
+            dist/ZapretMac2-Intel.dmg
+            dist/ZapretMac2-Apple-Silicon.dmg
           if-no-files-found: error

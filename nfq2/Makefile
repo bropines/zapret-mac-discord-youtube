@@ -20,8 +20,8 @@ LUA_CFLAGS = -std=gnu99 $(OPTIMIZE) -flto=auto -ffunction-sections -fdata-sectio
 ENGINE_SRC = $(wildcard *.c) $(wildcard crypto/*.c)
 LUA_SRC    = $(wildcard lua/*.c)
 
-MIN_ARM = arm64-apple-macos14.0
-MIN_X86 = x86_64-apple-macos14.0
+MIN_ARM = arm64-apple-macos12.0
+MIN_X86 = x86_64-apple-macos12.0
 
 .PHONY: mac native clean
 

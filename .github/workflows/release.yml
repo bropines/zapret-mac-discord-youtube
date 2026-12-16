@@ -54,21 +54,33 @@ jobs:
 
       - name: Create release
         env:
+          TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
           unzip -p artifact/ZapretMac2-macOS-universal.zip ZapretMac2.app/Contents/Info.plist > /tmp/ZapretMac2-Info.plist
           APP_VERSION=$(python3 -c 'import plistlib; print(plistlib.load(open("/tmp/ZapretMac2-Info.plist", "rb"))["CFBundleShortVersionString"])')
-          TAG_VERSION=$(printf '%s' '${{ inputs.tag }}' | sed -E 's/^[vV]//; s/-.*$//')
+          TAG_VERSION=$(printf '%s' "$TAG" | sed -E 's/^[vV]//; s/-.*$//')
 
           if [ "$APP_VERSION" != "$TAG_VERSION" ]; then
-            echo "App version $APP_VERSION does not match tag ${{ inputs.tag }}"
+            echo "App version $APP_VERSION does not match tag $TAG"
             exit 1
           fi
 
-          gh release create "${{ inputs.tag }}" \
+          BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          cat > downloads.md <<EOF
+          Выберите сборку по строке «Чип» или «Процессор» в меню  → «Об этом Mac».
+
+          - [Apple Silicon (M1, M2, M3, M4 и новее)]($BASE/ZapretMac2-Apple-Silicon.dmg)
+          - [Intel]($BASE/ZapretMac2-Intel.dmg)
+
+          Universal ZIP используется для автообновления.
+          EOF
+          gh release create "$TAG" \
             artifact/ZapretMac2-macOS-universal.zip \
-            artifact/ZapretMac2.dmg \
+            artifact/ZapretMac2-Intel.dmg \
+            artifact/ZapretMac2-Apple-Silicon.dmg \
             --repo "${{ github.repository }}" \
             --target "${{ steps.find-run.outputs.run_sha }}" \
-            --title "${{ inputs.tag }}" \
+            --title "$TAG" \
+            --notes "$(cat downloads.md)" \
             --generate-notes
